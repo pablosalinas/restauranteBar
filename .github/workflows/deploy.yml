@@ -25,14 +25,26 @@ jobs:
           npm run build
 
       - name: Deploy dist/ to IONOS via LFTP (/restaurantebar)
+        env:
+          SFTP_HOST: ${{ secrets.SFTP_HOST }}
+          SFTP_USER: ${{ secrets.SFTP_USER }}
+          SFTP_PASS: ${{ secrets.SFTP_PASS }}
+          SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
+          if [ -z "$SFTP_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$SFTP_PASS" ]; then
+            echo "::error::Faltan secretos SFTP_HOST, SFTP_USER o SFTP_PASS en Settings -> Secrets and variables -> Actions de este repositorio."
+            exit 1
+          fi
+
           if ! command -v lftp >/dev/null 2>&1; then
             sudo apt-get update --fix-missing && sudo apt-get install -y --fix-missing lftp
           fi
-          TARGET_PATH="${{ secrets.SFTP_REMOTE_PATH }}"
-          if [ -n "$TARGET_PATH" ]; then
-            REMOTE_DIR="${TARGET_PATH}/../restaurantebar"
+
+          if [ -n "$SFTP_REMOTE_PATH" ] && [ "$SFTP_REMOTE_PATH" != "/" ] && [ "$SFTP_REMOTE_PATH" != "." ]; then
+            REMOTE_DIR="${SFTP_REMOTE_PATH}/../restaurantebar"
           else
             REMOTE_DIR="/restaurantebar"
           fi
-          lftp -c "set sftp:auto-confirm yes; open sftp://${{ secrets.SFTP_USER }}:${{ secrets.SFTP_PASS }}@${{ secrets.SFTP_HOST }}; mkdir -p -f ${REMOTE_DIR}; mirror -R -v --parallel=10 ./dist/ ${REMOTE_DIR}/"
+
+          echo "Subiendo a ${REMOTE_DIR} en ${SFTP_HOST}..."
+          lftp -u "$SFTP_USER","$SFTP_PASS" "sftp://${SFTP_HOST}" -e "set sftp:auto-confirm yes; mkdir -p -f \"${REMOTE_DIR}\"; mirror -R -v --parallel=10 ./dist/ \"${REMOTE_DIR}/\"; bye"
