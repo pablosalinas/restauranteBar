@@ -1,12 +1,13 @@
-name: Deploy RestauranteBar to IONOS SFTP
+name: Deploy RestauranteBar to IONOS (SFTP)
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build-and-deploy:
+    name: Desplegar a www.moratalla-murcia.com/restaurantebar
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -23,13 +24,15 @@ jobs:
           npm ci
           npm run build
 
-      - name: Deploy dist/ to IONOS via SFTP (/restaurantebar)
-        uses: wlixcc/SFTP-Deploy-Action@v1.2.5
-        with:
-          server: ${{ secrets.SFTP_SERVER || secrets.SFTP_HOST }}
-          username: ${{ secrets.SFTP_USERNAME || secrets.SFTP_USER }}
-          password: ${{ secrets.SFTP_PASSWORD }}
-          port: ${{ secrets.SFTP_PORT || '22' }}
-          local_path: './dist/*'
-          remote_path: '/restaurantebar'
-          sftpArgs: '-o ConnectTimeout=10'
+      - name: Deploy dist/ to IONOS via LFTP (/restaurantebar)
+        run: |
+          if ! command -v lftp >/dev/null 2>&1; then
+            sudo apt-get update --fix-missing && sudo apt-get install -y --fix-missing lftp
+          fi
+          TARGET_PATH="${{ secrets.SFTP_REMOTE_PATH }}"
+          if [ -n "$TARGET_PATH" ]; then
+            REMOTE_DIR="${TARGET_PATH}/../restaurantebar"
+          else
+            REMOTE_DIR="/restaurantebar"
+          fi
+          lftp -c "set sftp:auto-confirm yes; open sftp://${{ secrets.SFTP_USER }}:${{ secrets.SFTP_PASS }}@${{ secrets.SFTP_HOST }}; mkdir -p -f ${REMOTE_DIR}; mirror -R -v --parallel=10 ./dist/ ${REMOTE_DIR}/"
