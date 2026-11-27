@@ -1,0 +1,545 @@
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DB_FILE = path.join(__dirname, 'dev-db.json');
+
+function initialData() {
+  return {
+    configuracion: {
+      nombre_local: 'Restaurante & Bar Moratalla',
+      cif: 'B30123456',
+      direccion: 'C/ Mayor, 12 — 30440 Moratalla (Murcia)',
+      telefono: '968 730 000',
+      email: 'info@moratalla-murcia.com',
+      moneda: 'EUR',
+      iva_defecto: 10,
+      pasarela_modo: 'simulador',
+      stripe_public_key: '',
+      redsys_merchant_code: '',
+      pie_ticket: '¡Gracias por su visita! IVA incluido.',
+      verifactu_activo: '1',
+      verifactu_entorno: 'pruebas',
+      verifactu_software_id: 'RB-VERIFACTU-2026',
+      verifactu_certificado: 'Certificado FNMT Demo',
+    },
+    series_documentos: [
+      { id: 1, tipo: 'TICKET', prefijo: 'TK-2026-', descripcion: 'Tickets TPV Barra y Sala', ultimo_numero: 0, predeterminada: 1, activo: 1 },
+      { id: 2, tipo: 'TICKET', prefijo: 'TK-TER-', descripcion: 'Tickets Terraza', ultimo_numero: 0, predeterminada: 0, activo: 1 },
+      { id: 3, tipo: 'FACTURA_VENTA', prefijo: 'FV-2026-', descripcion: 'Facturas de Servicios y Venta', ultimo_numero: 0, predeterminada: 1, activo: 1 },
+      { id: 4, tipo: 'ALBARAN_COMPRA', prefijo: 'AL-2026-', descripcion: 'Albaranes de Recepción Mercancía', ultimo_numero: 0, predeterminada: 1, activo: 1 },
+      { id: 5, tipo: 'FACTURA_COMPRA', prefijo: 'FC-2026-', descripcion: 'Facturas de Proveedores', ultimo_numero: 0, predeterminada: 1, activo: 1 },
+      { id: 6, tipo: 'FACTURA_ACREEDOR', prefijo: 'AC-2026-', descripcion: 'Facturas de Acreedores y Suministros', ultimo_numero: 0, predeterminada: 1, activo: 1 },
+    ],
+    elementos_plano: [
+      { id: 1, nombre: 'Cocina Central', tipo: 'cocina', zona: 'Cocina', capacidad: 0, forma: 'rectangular', x: 30, y: 20, w: 220, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 2, nombre: 'Barra Principal', tipo: 'barra', zona: 'Barra', capacidad: 8, forma: 'rectangular', x: 280, y: 20, w: 260, h: 80, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 3, nombre: 'Barra Terraza', tipo: 'barra', zona: 'Terraza', capacidad: 4, forma: 'rectangular', x: 580, y: 20, w: 170, h: 70, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 4, nombre: 'Mesa 1', tipo: 'mesa', zona: 'Salón', capacidad: 4, forma: 'cuadrada', x: 40, y: 150, w: 90, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 5, nombre: 'Mesa 2', tipo: 'mesa', zona: 'Salón', capacidad: 4, forma: 'cuadrada', x: 160, y: 150, w: 90, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 6, nombre: 'Mesa 3', tipo: 'mesa', zona: 'Salón', capacidad: 6, forma: 'rectangular', x: 290, y: 150, w: 130, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 7, nombre: 'Mesa 4', tipo: 'mesa', zona: 'Salón', capacidad: 2, forma: 'redonda', x: 460, y: 150, w: 80, h: 80, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 8, nombre: 'Mesa 5', tipo: 'mesa', zona: 'Salón', capacidad: 8, forma: 'rectangular', x: 40, y: 280, w: 150, h: 95, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 9, nombre: 'Mesa 6', tipo: 'mesa', zona: 'Salón', capacidad: 4, forma: 'redonda', x: 230, y: 280, w: 90, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 10, nombre: 'Terraza 1', tipo: 'mesa', zona: 'Terraza', capacidad: 4, forma: 'cuadrada', x: 580, y: 130, w: 90, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+      { id: 11, nombre: 'Terraza 2', tipo: 'mesa', zona: 'Terraza', capacidad: 6, forma: 'rectangular', x: 580, y: 250, w: 130, h: 90, estado: 'libre', comensales_actuales: 0, reserva_nombre: '', reserva_hora: '', activo: 1 },
+    ],
+    familias: [
+      { id: 1, nombre: 'Entremeses', tipo_general: 'comida', destino: 'cocina', color: '#f59e0b', orden: 1, activo: 1 },
+      { id: 2, nombre: 'Verduras y Ensaladas', tipo_general: 'comida', destino: 'cocina', color: '#10b981', orden: 2, activo: 1 },
+      { id: 3, nombre: 'Pescados', tipo_general: 'comida', destino: 'cocina', color: '#06b6d4', orden: 3, activo: 1 },
+      { id: 4, nombre: 'Carnes', tipo_general: 'comida', destino: 'cocina', color: '#ef4444', orden: 4, activo: 1 },
+      { id: 5, nombre: 'Postres', tipo_general: 'comida', destino: 'cocina', color: '#ec4899', orden: 5, activo: 1 },
+      { id: 6, nombre: 'Refrescos y Aguas', tipo_general: 'bebida', destino: 'barra', color: '#3b82f6', orden: 6, activo: 1 },
+      { id: 7, nombre: 'Cervezas', tipo_general: 'bebida', destino: 'barra', color: '#eab308', orden: 7, activo: 1 },
+      { id: 8, nombre: 'Vinos', tipo_general: 'bebida', destino: 'barra', color: '#8b5cf6', orden: 8, activo: 1 },
+      { id: 9, nombre: 'Cafés y Copas', tipo_general: 'bebida', destino: 'barra', color: '#78716c', orden: 9, activo: 1 },
+    ],
+    articulos: [
+      { id: 1, codigo: 'ENT-01', nombre: 'Tabla de Ibéricos y Queso Curado', familia_id: 1, tipo: 'Entremeses', precio_venta: 16.5, precio_coste: 7.2, iva: 10, stock_actual: 18, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: 'Lácteos', disponible_web: 1, descripcion: 'Selección de jamón ibérico, lomo y queso manchego', activo: 1 },
+      { id: 2, codigo: 'ENT-02', nombre: 'Croquetas Caseras de Jamón (8 ud)', familia_id: 1, tipo: 'Entremeses', precio_venta: 9.5, precio_coste: 2.8, iva: 10, stock_actual: 25, stock_minimo: 6, unidad: 'ración', destino: 'cocina', alergenos: 'Gluten, Lácteos, Huevo', disponible_web: 1, descripcion: 'Bechamel cremosa con jamón serrano', activo: 1 },
+      { id: 3, codigo: 'VER-01', nombre: 'Parrillada de Verduras de la Huerta', familia_id: 2, tipo: 'Verduras', precio_venta: 11.0, precio_coste: 3.5, iva: 10, stock_actual: 15, stock_minimo: 5, unidad: 'ración', destino: 'cocina', alergenos: '', disponible_web: 1, descripcion: 'Calabacín, berenjena, espárragos y pimientos a la brasa', activo: 1 },
+      { id: 4, codigo: 'VER-02', nombre: 'Ensalada Templada de Queso de Cabra', familia_id: 2, tipo: 'Verduras', precio_venta: 10.5, precio_coste: 3.2, iva: 10, stock_actual: 20, stock_minimo: 5, unidad: 'ración', destino: 'cocina', alergenos: 'Lácteos, Frutos secos', disponible_web: 1, descripcion: 'Mezclum, nueces, miel de romero y queso gratinado', activo: 1 },
+      { id: 5, codigo: 'PES-01', nombre: 'Lubina a la Espalda con Bilbaína', familia_id: 3, tipo: 'Pescados', precio_venta: 19.0, precio_coste: 8.5, iva: 10, stock_actual: 10, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: 'Pescado', disponible_web: 1, descripcion: 'Lubina fresca a la plancha con ajos dorados', activo: 1 },
+      { id: 6, codigo: 'PES-02', nombre: 'Calamares a la Romana', familia_id: 3, tipo: 'Pescados', precio_venta: 13.5, precio_coste: 5.0, iva: 10, stock_actual: 14, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: 'Moluscos, Gluten', disponible_web: 1, descripcion: 'Calamares frescos con alioli casero', activo: 1 },
+      { id: 7, codigo: 'CAR-01', nombre: 'Solomillo de Ternera a la Brasa', familia_id: 4, tipo: 'Carnes', precio_venta: 23.5, precio_coste: 10.5, iva: 10, stock_actual: 12, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: '', disponible_web: 1, descripcion: 'Solomillo nacional con patatas panadera y pimientos', activo: 1 },
+      { id: 8, codigo: 'CAR-02', nombre: 'Chuletas de Cordero Segureño', familia_id: 4, tipo: 'Carnes', precio_venta: 18.5, precio_coste: 8.2, iva: 10, stock_actual: 3, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: '', disponible_web: 1, descripcion: 'Cordero típico de la comarca a la brasa', activo: 1 },
+      { id: 9, codigo: 'POS-01', nombre: 'Tarta de Queso al Horno', familia_id: 5, tipo: 'Postres', precio_venta: 6.0, precio_coste: 1.8, iva: 10, stock_actual: 16, stock_minimo: 4, unidad: 'ud', destino: 'cocina', alergenos: 'Lácteos, Huevo, Gluten', disponible_web: 1, descripcion: 'Cremosa con coulis de frutos rojos', activo: 1 },
+      { id: 10, codigo: 'BEB-01', nombre: 'Agua Mineral 500ml', familia_id: 6, tipo: 'Bebidas', precio_venta: 2.2, precio_coste: 0.45, iva: 10, stock_actual: 80, stock_minimo: 20, unidad: 'botella', destino: 'barra', alergenos: '', disponible_web: 1, descripcion: '', activo: 1 },
+      { id: 11, codigo: 'BEB-02', nombre: 'Coca-Cola / Fanta 330ml', familia_id: 6, tipo: 'Bebidas', precio_venta: 2.8, precio_coste: 0.7, iva: 10, stock_actual: 65, stock_minimo: 15, unidad: 'ud', destino: 'barra', alergenos: '', disponible_web: 1, descripcion: '', activo: 1 },
+      { id: 12, codigo: 'CER-01', nombre: 'Caña de Cerveza Estrella Levante', familia_id: 7, tipo: 'Cervezas', precio_venta: 2.5, precio_coste: 0.65, iva: 10, stock_actual: 120, stock_minimo: 24, unidad: 'ud', destino: 'barra', alergenos: 'Gluten', disponible_web: 1, descripcion: 'Tirada bien fría', activo: 1 },
+      { id: 13, codigo: 'CER-02', nombre: 'Tercio Reserva 1906', familia_id: 7, tipo: 'Cervezas', precio_venta: 3.5, precio_coste: 1.05, iva: 10, stock_actual: 48, stock_minimo: 12, unidad: 'botella', destino: 'barra', alergenos: 'Gluten', disponible_web: 1, descripcion: '', activo: 1 },
+      { id: 14, codigo: 'VIN-01', nombre: 'Copa Vino Tinto Bullas D.O.', familia_id: 8, tipo: 'Vinos', precio_venta: 3.8, precio_coste: 1.1, iva: 10, stock_actual: 30, stock_minimo: 8, unidad: 'ud', destino: 'barra', alergenos: 'Sulfitos', disponible_web: 1, descripcion: 'Crianza de la tierra', activo: 1 },
+      { id: 15, codigo: 'VIN-02', nombre: 'Botella Rioja Crianza', familia_id: 8, tipo: 'Vinos', precio_venta: 18.0, precio_coste: 6.8, iva: 10, stock_actual: 18, stock_minimo: 6, unidad: 'botella', destino: 'barra', alergenos: 'Sulfitos', disponible_web: 1, descripcion: '', activo: 1 },
+      { id: 16, codigo: 'CAF-01', nombre: 'Café Solo / Cortado / Con Leche', familia_id: 9, tipo: 'Cafés', precio_venta: 1.8, precio_coste: 0.35, iva: 10, stock_actual: 200, stock_minimo: 30, unidad: 'ud', destino: 'barra', alergenos: 'Lácteos', disponible_web: 1, descripcion: '', activo: 1 },
+      { id: 17, codigo: 'COP-01', nombre: 'Gin Tonic Premium', familia_id: 9, tipo: 'Copas', precio_venta: 8.5, precio_coste: 2.4, iva: 21, stock_actual: 25, stock_minimo: 6, unidad: 'ud', destino: 'barra', alergenos: '', disponible_web: 1, descripcion: 'Con tónica y cítricos', activo: 1 },
+    ],
+    clientes: [
+      { id: 1, nombre: 'Cliente Demo Web', nif: '12345678A', telefono: '611223344', email: 'cliente@moratalla-murcia.com', direccion: 'Plaza del Ayuntamiento, 1', pin_web: '1234', puntos: 25, notas: '', activo: 1 },
+      { id: 2, nombre: 'Empresa Local S.L.', nif: 'B30998877', telefono: '968731122', email: 'administracion@empresalocal.es', direccion: 'Polígono Industrial, 4', pin_web: '4321', puntos: 120, notas: '', activo: 1 },
+    ],
+    proveedores: [
+      { id: 1, nombre: 'Distribuciones Murcia Hostelería S.L.', nif: 'B30554433', telefono: '968200100', email: 'pedidos@distmurcia.es', direccion: 'Mercamurcia Nave 8', condiciones_pago: '30 días', activo: 1 },
+      { id: 2, nombre: 'Cárnicas del Noroeste', nif: 'B30776655', telefono: '968701122', email: 'ventas@carnicasnoroeste.es', direccion: 'Caravaca de la Cruz', condiciones_pago: 'Contado / 15 días', activo: 1 },
+    ],
+    acreedores: [
+      { id: 1, nombre: 'Iberdrola Clientes S.A.U.', nif: 'A95758389', categoria: 'Suministros (Luz)', telefono: '900225235', email: 'facturas@iberdrola.es', direccion: '', activo: 1 },
+      { id: 2, nombre: 'Asesoría Moratalla', nif: 'B30119988', categoria: 'Gestoría', telefono: '968730555', email: 'info@asesoriamoratalla.es', direccion: '', activo: 1 },
+    ],
+    empleados: [
+      { id: 1, nombre: 'Pablo (Admin)', rol: 'admin', pin: '1234', telefono: '600111222', email: '', activo: 1 },
+      { id: 2, nombre: 'Lucía (Camarera)', rol: 'camarero', pin: '1111', telefono: '600222333', email: '', activo: 1 },
+      { id: 3, nombre: 'Carlos (Cocina)', rol: 'cocinero', pin: '2222', telefono: '600333444', email: '', activo: 1 },
+      { id: 4, nombre: 'Marta (Barra)', rol: 'barra', pin: '3333', telefono: '600444555', email: '', activo: 1 },
+    ],
+    comandas: [],
+    comanda_lineas: [],
+    documentos_venta: [],
+    documentos_venta_lineas: [],
+    albaranes_compra: [],
+    albaran_lineas: [],
+    facturas_compra: [],
+    facturas_acreedores: [],
+    sugerencias_compra: [
+      { id: 1, origen: 'cocina', articulo_id: 8, articulo_nombre: 'Chuletas de Cordero Segureño', cantidad_sugerida: 15, prioridad: 'alta', motivo: 'Stock bajo (3 raciones) antes del fin de semana', empleado_nombre: 'Carlos (Cocina)', estado: 'pendiente', fecha: new Date().toISOString().slice(0, 16).replace('T', ' '), activo: 1 }
+    ],
+    pagos_pasarela: [],
+  };
+}
+
+function loadDB() {
+  if (!fs.existsSync(DB_FILE)) {
+    const data = initialData();
+    fs.writeFileSync(DB_FILE, JSON.stringify(data, null, 2));
+    return data;
+  }
+  return JSON.parse(fs.readFileSync(DB_FILE, 'utf8'));
+}
+
+function saveDB(db) {
+  fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2));
+}
+
+function nextId(arr) {
+  return arr.length ? Math.max(...arr.map((x) => x.id || 0)) + 1 : 1;
+}
+
+function nextSerie(db, serieId) {
+  const s = db.series_documentos.find((x) => x.id === Number(serieId) && x.activo === 1);
+  if (!s) throw new Error('Serie no encontrada');
+  s.ultimo_numero = (s.ultimo_numero || 0) + 1;
+  return s.prefijo + String(s.ultimo_numero).padStart(4, '0');
+}
+
+function nowStr() {
+  const d = new Date();
+  return d.toISOString().slice(0, 19).replace('T', ' ');
+}
+
+function readBody(req) {
+  return new Promise((resolve) => {
+    let raw = '';
+    req.on('data', (c) => (raw += c));
+    req.on('end', () => {
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch { resolve({}); }
+    });
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
+
+  const url = new URL(req.url, 'http://localhost');
+  let route = url.pathname.replace(/^\/api/, '');
+  if (url.searchParams.get('route')) route = '/' + url.searchParams.get('route').replace(/^\/+/, '');
+  const method = req.method;
+  const body = await readBody(req);
+  const db = loadDB();
+
+  const send = (data, code = 200) => {
+    res.writeHead(code);
+    res.end(JSON.stringify(data));
+  };
+
+  try {
+    if (route === '/health') return send({ ok: true, engine: 'node-dev', time: new Date().toISOString() });
+
+    if (route === '/configuracion') {
+      if (method === 'GET') return send(db.configuracion);
+      if (method === 'POST') {
+        db.configuracion = { ...db.configuracion, ...body };
+        saveDB(db);
+        return send({ ok: true });
+      }
+    }
+
+    if (route === '/dashboard' && method === 'GET') {
+      const hoy = new Date().toISOString().slice(0, 10);
+      const ventasHoy = db.documentos_venta.filter((d) => d.activo === 1 && d.fecha.startsWith(hoy));
+      const mesas = db.elementos_plano.filter((e) => e.activo === 1 && e.tipo === 'mesa');
+      const avisos = db.comanda_lineas
+        .filter((l) => l.activo === 1 && l.estado === 'listo' && l.aviso_camarero === 1)
+        .map((l) => {
+          const c = db.comandas.find((x) => x.id === l.comanda_id);
+          return { linea_id: l.id, comanda_id: l.comanda_id, mesa_nombre: c?.mesa_nombre || '', articulo_nombre: l.articulo_nombre, cantidad: l.cantidad, destino: l.destino };
+        });
+      const topMap = {};
+      for (const l of db.documentos_venta_lineas.filter((x) => x.activo === 1)) {
+        if (!topMap[l.descripcion]) topMap[l.descripcion] = { nombre: l.descripcion, cantidad: 0, total: 0 };
+        topMap[l.descripcion].cantidad += l.cantidad;
+        topMap[l.descripcion].total += l.subtotal;
+      }
+      const famMap = Object.fromEntries(db.familias.map((f) => [f.id, f.nombre]));
+      return send({
+        ventas_hoy: Math.round(ventasHoy.reduce((s, x) => s + x.total, 0) * 100) / 100,
+        tickets_hoy: ventasHoy.length,
+        comandas_activas: db.comandas.filter((c) => c.activo === 1 && !['cobrada', 'anulada'].includes(c.estado)).length,
+        mesas_ocupadas: mesas.filter((m) => m.estado !== 'libre').length,
+        mesas_totales: mesas.length,
+        sugerencias_pendientes: db.sugerencias_compra.filter((s) => s.activo === 1 && s.estado === 'pendiente').length,
+        articulos_bajo_stock: db.articulos.filter((a) => a.activo === 1 && a.stock_actual <= a.stock_minimo).map((a) => ({ ...a, familia_nombre: famMap[a.familia_id] || '' })),
+        avisos_camareros: avisos,
+        top_articulos: Object.values(topMap).sort((a, b) => b.cantidad - a.cantidad).slice(0, 6),
+      });
+    }
+
+    // Generic simple CRUD helper
+    const simpleCrud = (key, routeBase) => {
+      if (route === routeBase) {
+        if (method === 'GET') return send(db[key].filter((x) => x.activo === 1));
+        if (method === 'POST') {
+          const item = { id: nextId(db[key]), ...body, activo: 1 };
+          if (key === 'series_documentos' && item.predeterminada) {
+            db[key].forEach((s) => { if (s.tipo === item.tipo) s.predeterminada = 0; });
+          }
+          db[key].push(item);
+          saveDB(db);
+          return send(item, 201);
+        }
+      }
+      const m = route.match(new RegExp(`^${routeBase}/(\\d+)$`));
+      if (m) {
+        const id = Number(m[1]);
+        const idx = db[key].findIndex((x) => x.id === id);
+        if (idx === -1) return send({ error: 'No encontrado' }, 404);
+        if (method === 'PUT') {
+          if (key === 'series_documentos' && body.predeterminada) {
+            db[key].forEach((s) => { if (s.tipo === body.tipo) s.predeterminada = 0; });
+          }
+          db[key][idx] = { ...db[key][idx], ...body, id };
+          saveDB(db);
+          return send({ ok: true });
+        }
+        if (method === 'POST' && body._action === 'delete') {
+          db[key][idx].activo = 0;
+          saveDB(db);
+          return send({ ok: true, id });
+        }
+      }
+      return false;
+    };
+
+    if (route === '/clientes/login' && method === 'POST') {
+      const c = db.clientes.find((x) => x.activo === 1 && (x.telefono === body.identificador || x.email === body.identificador || x.nif === body.identificador) && x.pin_web === body.pin);
+      return c ? send(c) : send({ error: 'Cliente no encontrado o PIN incorrecto' }, 401);
+    }
+    if (route === '/empleados/login' && method === 'POST') {
+      const e = db.empleados.find((x) => x.activo === 1 && x.pin === body.pin);
+      return e ? send(e) : send({ error: 'PIN incorrecto' }, 401);
+    }
+
+    if (route === '/articulos' && method === 'GET') {
+      const famMap = Object.fromEntries(db.familias.map((f) => [f.id, f.nombre]));
+      return send(db.articulos.filter((a) => a.activo === 1).map((a) => ({ ...a, familia_nombre: famMap[a.familia_id] || '' })));
+    }
+
+    for (const [key, r] of [
+      ['series_documentos', '/series'],
+      ['elementos_plano', '/plano'],
+      ['familias', '/familias'],
+      ['articulos', '/articulos'],
+      ['clientes', '/clientes'],
+      ['proveedores', '/proveedores'],
+      ['acreedores', '/acreedores'],
+      ['empleados', '/empleados'],
+      ['sugerencias_compra', '/sugerencias-compra'],
+    ]) {
+      if (simpleCrud(key, r) !== false) return;
+    }
+
+    // COMANDAS
+    if (route === '/comandas') {
+      if (method === 'GET') {
+        const todas = url.searchParams.has('todas');
+        const list = db.comandas
+          .filter((c) => c.activo === 1 && (todas || !['cobrada', 'anulada'].includes(c.estado)))
+          .sort((a, b) => b.id - a.id)
+          .map((c) => ({ ...c, lineas: db.comanda_lineas.filter((l) => l.comanda_id === c.id && l.activo === 1 && l.estado !== 'anulado') }));
+        return send(list);
+      }
+      if (method === 'POST') {
+        const now = nowStr();
+        const id = nextId(db.comandas);
+        const codigo = 'CMD-' + String(id).padStart(4, '0');
+        const cmd = {
+          id, codigo, elemento_plano_id: body.elemento_plano_id || null, mesa_nombre: body.mesa_nombre || 'Barra / Directa',
+          origen: body.origen || 'camarero', cliente_id: body.cliente_id || null, cliente_nombre: body.cliente_nombre || '',
+          empleado_id: body.empleado_id || null, empleado_nombre: body.empleado_nombre || '', comensales: Number(body.comensales || 1),
+          estado: 'abierta', notas: body.notas || '', fecha_creacion: now, fecha_actualizacion: now, activo: 1,
+        };
+        db.comandas.push(cmd);
+        if (cmd.elemento_plano_id) {
+          const mesa = db.elementos_plano.find((e) => e.id === Number(cmd.elemento_plano_id));
+          if (mesa) { mesa.estado = 'ocupada'; mesa.comensales_actuales = cmd.comensales; }
+        }
+        for (const l of body.lineas || []) {
+          db.comanda_lineas.push({
+            id: nextId(db.comanda_lineas), comanda_id: id, articulo_id: Number(l.articulo_id), articulo_nombre: l.articulo_nombre,
+            cantidad: Number(l.cantidad), precio_unitario: Number(l.precio_unitario), iva: Number(l.iva || 10), descuento_pct: Number(l.descuento_pct || 0),
+            destino: l.destino || 'cocina', estado: 'pendiente', notas: l.notas || '', aviso_camarero: 0, fecha_creacion: now, activo: 1,
+          });
+        }
+        saveDB(db);
+        return send({ id, codigo }, 201);
+      }
+    }
+
+    const mCmdLineas = route.match(/^\/comandas\/(\d+)\/lineas$/);
+    if (mCmdLineas && method === 'POST') {
+      const comandaId = Number(mCmdLineas[1]);
+      const now = nowStr();
+      const lineas = body.lineas || [body];
+      for (const l of lineas) {
+        db.comanda_lineas.push({
+          id: nextId(db.comanda_lineas), comanda_id: comandaId, articulo_id: Number(l.articulo_id), articulo_nombre: l.articulo_nombre,
+          cantidad: Number(l.cantidad), precio_unitario: Number(l.precio_unitario), iva: Number(l.iva || 10), descuento_pct: Number(l.descuento_pct || 0),
+          destino: l.destino || 'cocina', estado: 'pendiente', notas: l.notas || '', aviso_camarero: 0, fecha_creacion: now, activo: 1,
+        });
+      }
+      const c = db.comandas.find((x) => x.id === comandaId);
+      if (c && c.estado === 'abierta') c.estado = 'en_preparacion';
+      if (c) c.fecha_actualizacion = now;
+      saveDB(db);
+      return send({ ok: true }, 201);
+    }
+
+    const mLineaEstado = route.match(/^\/comandas\/lineas\/(\d+)\/estado$/);
+    if (mLineaEstado && method === 'PUT') {
+      const l = db.comanda_lineas.find((x) => x.id === Number(mLineaEstado[1]));
+      if (l) { l.estado = body.estado; l.aviso_camarero = body.estado === 'listo' ? 1 : 0; }
+      saveDB(db);
+      return send({ ok: true });
+    }
+
+    const mCmd = route.match(/^\/comandas\/(\d+)$/);
+    if (mCmd && method === 'PUT') {
+      const c = db.comandas.find((x) => x.id === Number(mCmd[1]));
+      if (c && body.estado) {
+        c.estado = body.estado;
+        c.fecha_actualizacion = nowStr();
+        if (['cobrada', 'anulada'].includes(body.estado) && c.elemento_plano_id) {
+          const mesa = db.elementos_plano.find((e) => e.id === Number(c.elemento_plano_id));
+          if (mesa) { mesa.estado = 'libre'; mesa.comensales_actuales = 0; }
+        }
+      }
+      saveDB(db);
+      return send({ ok: true });
+    }
+
+    if (route === '/pasarela/cobrar' && method === 'POST') {
+      const num = String(body.numero_tarjeta || '').replace(/\D/g, '');
+      const imp = Number(body.importe || 0);
+      if (num.length < 13 || imp <= 0) return send({ error: 'Datos de tarjeta o importe inválidos' }, 400);
+      const ref = 'PAY-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+      const ult4 = num.slice(-4);
+      const marca = num.startsWith('4') ? 'VISA' : num.startsWith('5') ? 'Mastercard' : 'Tarjeta';
+      db.pagos_pasarela.push({ id: nextId(db.pagos_pasarela), referencia: ref, importe: imp, ultimos_4: ult4, titular: body.titular || 'TITULAR', marca, estado: 'aprobado', modo: body.modo || 'simulador', fecha: nowStr(), activo: 1 });
+      saveDB(db);
+      return send({ ok: true, referencia: ref, ultimos_4: ult4, marca, estado: 'aprobado' });
+    }
+
+    if (route === '/ventas') {
+      if (method === 'GET') {
+        const docs = db.documentos_venta.filter((d) => d.activo === 1).sort((a, b) => b.id - a.id).map((d) => ({
+          ...d, lineas: db.documentos_venta_lineas.filter((l) => l.documento_id === d.id && l.activo === 1),
+        }));
+        return send(docs);
+      }
+      if (method === 'POST') {
+        const numCompleto = nextSerie(db, body.serie_id);
+        const now = nowStr();
+        let base = 0, totalIva = 0, total = 0;
+        for (const l of body.lineas || []) {
+          const sub = Number(l.cantidad) * Number(l.precio_unitario) * (1 - Number(l.descuento_pct || 0) / 100);
+          const b = sub / (1 + Number(l.iva || 10) / 100);
+          base += b; totalIva += sub - b; total += sub;
+        }
+        const docId = nextId(db.documentos_venta);
+        const activos = db.documentos_venta.filter((d) => d.activo === 1);
+        const prevHash = activos.length ? (activos[activos.length - 1].verifactu_hash || '') : '';
+        const cifEmisor = db.configuracion.cif || 'B30123456';
+        const totalRound = Math.round(total * 100) / 100;
+        const vfHash = crypto.createHash('sha256').update(`${cifEmisor}|${numCompleto}|${now}|${body.tipo || 'TICKET'}|${totalRound}|${prevHash}`).digest('hex').toUpperCase();
+        const aeatHost = db.configuracion.verifactu_entorno === 'produccion' ? 'https://www2.agenciatributaria.gob.es' : 'https://prewww2.aeat.es';
+        const vfQr = `${aeatHost}/wlpl/TIKE-CONT/ValidarQR?nif=${encodeURIComponent(cifEmisor)}&numserie=${encodeURIComponent(numCompleto)}&fecha=${encodeURIComponent(now.slice(0, 10))}&importe=${totalRound.toFixed(2)}`;
+        const vfEstado = db.configuracion.verifactu_activo === '0' ? 'no_aplica' : 'pendiente';
+
+        const doc = {
+          id: docId, serie_id: Number(body.serie_id), numero_completo: numCompleto, tipo: body.tipo || 'TICKET',
+          comanda_id: body.comanda_id || null, cliente_id: body.cliente_id || null, cliente_nombre: body.cliente_nombre || 'Cliente Contado',
+          cliente_nif: body.cliente_nif || '', empleado_id: body.empleado_id || null, empleado_nombre: body.empleado_nombre || '',
+          metodo_pago: body.metodo_pago || 'efectivo', pagos_detalle: body.pagos_detalle || '', transaccion_pasarela: body.transaccion_pasarela || '',
+          base_imponible: Math.round(base * 100) / 100, total_iva: Math.round(totalIva * 100) / 100, total: totalRound,
+          efectivo_entregado: Number(body.efectivo_entregado ?? total), cambio: Number(body.cambio || 0), fecha: now,
+          verifactu_estado: vfEstado, verifactu_hash: vfHash, verifactu_hash_anterior: prevHash, verifactu_qr_url: vfQr,
+          verifactu_csv: '', verifactu_fecha_envio: '', activo: 1,
+        };
+        db.documentos_venta.push(doc);
+        const docLineas = [];
+        for (const l of body.lineas || []) {
+          const sub = Math.round(Number(l.cantidad) * Number(l.precio_unitario) * (1 - Number(l.descuento_pct || 0) / 100) * 100) / 100;
+          const dl = { id: nextId(db.documentos_venta_lineas), documento_id: docId, articulo_id: l.articulo_id || null, descripcion: l.descripcion, cantidad: Number(l.cantidad), precio_unitario: Number(l.precio_unitario), iva: Number(l.iva || 10), descuento_pct: Number(l.descuento_pct || 0), subtotal: sub, activo: 1 };
+          db.documentos_venta_lineas.push(dl);
+          docLineas.push(dl);
+          if (l.articulo_id) {
+            const art = db.articulos.find((a) => a.id === Number(l.articulo_id));
+            if (art) art.stock_actual = Math.max(0, art.stock_actual - Number(l.cantidad));
+          }
+        }
+        if (body.comanda_id) {
+          const c = db.comandas.find((x) => x.id === Number(body.comanda_id));
+          if (c) {
+            c.estado = 'cobrada'; c.fecha_actualizacion = now;
+            if (c.elemento_plano_id) {
+              const mesa = db.elementos_plano.find((e) => e.id === Number(c.elemento_plano_id));
+              if (mesa) { mesa.estado = 'libre'; mesa.comensales_actuales = 0; }
+            }
+          }
+          db.comanda_lineas.filter((l) => l.comanda_id === Number(body.comanda_id)).forEach((l) => { l.estado = 'servido'; l.aviso_camarero = 0; });
+        }
+        saveDB(db);
+        return send({ ...doc, lineas: docLineas }, 201);
+      }
+    }
+
+    const mVf = route.match(/^\/ventas\/(\d+)\/verifactu$/);
+    if (mVf && method === 'POST') {
+      const doc = db.documentos_venta.find((d) => d.id === Number(mVf[1]));
+      if (!doc) return send({ error: 'Documento no encontrado' }, 404);
+      doc.verifactu_estado = 'aceptado';
+      doc.verifactu_csv = 'AEAT-VF-' + Math.random().toString(36).substring(2, 10).toUpperCase();
+      doc.verifactu_fecha_envio = nowStr();
+      saveDB(db);
+      return send({ ok: true, verifactu_estado: doc.verifactu_estado, verifactu_csv: doc.verifactu_csv, verifactu_fecha_envio: doc.verifactu_fecha_envio });
+    }
+
+    if (route === '/albaranes') {
+      if (method === 'GET') {
+        return send(db.albaranes_compra.filter((a) => a.activo === 1).sort((a, b) => b.id - a.id).map((a) => ({
+          ...a, lineas: db.albaran_lineas.filter((l) => l.albaran_id === a.id && l.activo === 1),
+        })));
+      }
+      if (method === 'POST') {
+        const num = nextSerie(db, body.serie_id);
+        let base = 0, ivaTot = 0;
+        for (const l of body.lineas || []) {
+          const b = Number(l.cantidad) * Number(l.precio_coste);
+          base += b; ivaTot += b * (Number(l.iva || 10) / 100);
+        }
+        const albId = nextId(db.albaranes_compra);
+        db.albaranes_compra.push({
+          id: albId, serie_id: Number(body.serie_id), numero_completo: num, proveedor_id: Number(body.proveedor_id),
+          proveedor_nombre: body.proveedor_nombre, fecha: body.fecha || new Date().toISOString().slice(0, 10),
+          estado: 'pendiente_facturar', factura_compra_id: null, base_imponible: Math.round(base * 100) / 100,
+          total_iva: Math.round(ivaTot * 100) / 100, total: Math.round((base + ivaTot) * 100) / 100, notas: body.notas || '', activo: 1,
+        });
+        for (const l of body.lineas || []) {
+          db.albaran_lineas.push({
+            id: nextId(db.albaran_lineas), albaran_id: albId, articulo_id: Number(l.articulo_id), articulo_nombre: l.articulo_nombre,
+            cantidad: Number(l.cantidad), precio_coste: Number(l.precio_coste), iva: Number(l.iva || 10),
+            subtotal: Math.round(Number(l.cantidad) * Number(l.precio_coste) * 100) / 100, activo: 1,
+          });
+          const art = db.articulos.find((a) => a.id === Number(l.articulo_id));
+          if (art) { art.stock_actual += Number(l.cantidad); art.precio_coste = Number(l.precio_coste); }
+        }
+        saveDB(db);
+        return send({ id: albId, numero_completo: num }, 201);
+      }
+    }
+
+    if (route === '/facturas-compra') {
+      if (method === 'GET') return send(db.facturas_compra.filter((f) => f.activo === 1).sort((a, b) => b.id - a.id));
+      if (method === 'POST') {
+        const num = nextSerie(db, body.serie_id);
+        const ids = (body.albaranes_ids || []).map(Number);
+        let base = Number(body.base_imponible || 0), iva = Number(body.total_iva || 0), total = Number(body.total || 0);
+        if (ids.length) {
+          const albs = db.albaranes_compra.filter((a) => ids.includes(a.id));
+          base = albs.reduce((s, a) => s + a.base_imponible, 0);
+          iva = albs.reduce((s, a) => s + a.total_iva, 0);
+          total = albs.reduce((s, a) => s + a.total, 0);
+        }
+        const fcId = nextId(db.facturas_compra);
+        db.facturas_compra.push({
+          id: fcId, serie_id: Number(body.serie_id), numero_completo: num, proveedor_id: Number(body.proveedor_id),
+          proveedor_nombre: body.proveedor_nombre, numero_factura_proveedor: body.numero_factura_proveedor || '',
+          fecha: body.fecha || new Date().toISOString().slice(0, 10), fecha_vencimiento: body.fecha_vencimiento || '',
+          estado_pago: body.estado_pago || 'pendiente', base_imponible: Math.round(base * 100) / 100,
+          total_iva: Math.round(iva * 100) / 100, total: Math.round(total * 100) / 100, notas: body.notas || '', activo: 1,
+        });
+        db.albaranes_compra.filter((a) => ids.includes(a.id)).forEach((a) => { a.estado = 'facturado'; a.factura_compra_id = fcId; });
+        saveDB(db);
+        return send({ id: fcId, numero_completo: num }, 201);
+      }
+    }
+    const mFc = route.match(/^\/facturas-compra\/(\d+)$/);
+    if (mFc && method === 'PUT') {
+      const f = db.facturas_compra.find((x) => x.id === Number(mFc[1]));
+      if (f) f.estado_pago = body.estado_pago;
+      saveDB(db);
+      return send({ ok: true });
+    }
+
+    if (route === '/facturas-acreedores') {
+      if (method === 'GET') return send(db.facturas_acreedores.filter((f) => f.activo === 1).sort((a, b) => b.id - a.id));
+      if (method === 'POST') {
+        const num = nextSerie(db, body.serie_id);
+        const base = Number(body.base_imponible);
+        const ivaPct = Number(body.iva_pct ?? 21);
+        const iva = Math.round(base * (ivaPct / 100) * 100) / 100;
+        const total = Math.round((base + iva) * 100) / 100;
+        const id = nextId(db.facturas_acreedores);
+        db.facturas_acreedores.push({
+          id, serie_id: Number(body.serie_id), numero_completo: num, acreedor_id: Number(body.acreedor_id),
+          acreedor_nombre: body.acreedor_nombre, concepto: body.concepto, numero_factura_acreedor: body.numero_factura_acreedor || '',
+          fecha: body.fecha || new Date().toISOString().slice(0, 10), fecha_vencimiento: body.fecha_vencimiento || '',
+          estado_pago: body.estado_pago || 'pendiente', base_imponible: base, iva_pct: ivaPct, total_iva: iva, total, activo: 1,
+        });
+        saveDB(db);
+        return send({ id, numero_completo: num }, 201);
+      }
+    }
+    const mFa = route.match(/^\/facturas-acreedores\/(\d+)$/);
+    if (mFa && method === 'PUT') {
+      const f = db.facturas_acreedores.find((x) => x.id === Number(mFa[1]));
+      if (f) f.estado_pago = body.estado_pago;
+      saveDB(db);
+      return send({ ok: true });
+    }
+
+    send({ error: 'Ruta no encontrada: ' + route }, 404);
+  } catch (err) {
+    send({ error: err.message }, 500);
+  }
+});
+
+server.listen(3001, () => {
+  console.log('[dev-api] Servidor API local escuchando en http://localhost:3001');
+});

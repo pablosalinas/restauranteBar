@@ -1,0 +1,222 @@
+import React, { useEffect, useState } from 'react';
+import { Globe, LogOut, Plus, Send, ShoppingBag, UserPlus } from 'lucide-react';
+import { api } from '../services/api';
+import { Articulo, Cliente, ElementoPlano, Familia } from '../types';
+import { useApp } from '../context/AppContext';
+
+export const CartaWebPage: React.FC = () => {
+  const { showToast, refreshGlobal } = useApp();
+  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [modoRegistro, setModoRegistro] = useState(false);
+  const [loginForm, setLoginForm] = useState({ identificador: '611223344', pin: '1234' });
+  const [regForm, setRegForm] = useState({ nombre: '', telefono: '', email: '', nif: '', pin_web: '1234' });
+
+  const [familias, setFamilias] = useState<Familia[]>([]);
+  const [articulos, setArticulos] = useState<Articulo[]>([]);
+  const [mesas, setMesas] = useState<ElementoPlano[]>([]);
+  const [mesaId, setMesaId] = useState<number>(0);
+  const [famActiva, setFamActiva] = useState(0);
+  const [carrito, setCarrito] = useState<Array<{ art: Articulo; cant: number }>>([]);
+  const [notas, setNotas] = useState('');
+
+  useEffect(() => {
+    Promise.all([
+      api.get<Familia[]>('/familias'),
+      api.get<Articulo[]>('/articulos'),
+      api.get<ElementoPlano[]>('/plano'),
+    ]).then(([f, a, p]) => {
+      setFamilias(f);
+      setArticulos(a.filter((x) => x.disponible_web === 1));
+      setMesas(p.filter((x) => x.tipo === 'mesa' || x.tipo === 'barra'));
+    });
+  }, []);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const c = await api.post<Cliente>('/clientes/login', loginForm);
+      setCliente(c);
+      showToast(`Bienvenido/a, ${c.nombre}`);
+    } catch (err: any) {
+      showToast(err.message, 'err');
+    }
+  };
+
+  const handleRegistro = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const c = await api.post<Cliente>('/clientes', regForm);
+      setCliente(c);
+      showToast(`Cuenta creada. ¡Bienvenido/a, ${c.nombre}!`);
+    } catch (err: any) {
+      showToast(err.message, 'err');
+    }
+  };
+
+  const addItem = (art: Articulo) => {
+    setCarrito((prev) => {
+      const idx = prev.findIndex((x) => x.art.id === art.id);
+      if (idx >= 0) return prev.map((x, i) => (i === idx ? { ...x, cant: x.cant + 1 } : x));
+      return [...prev, { art, cant: 1 }];
+    });
+  };
+
+  const enviarPedidoWeb = async () => {
+    if (!cliente) return;
+    if (!carrito.length) return showToast('Añade productos a tu pedido', 'err');
+    const mesa = mesas.find((m) => m.id === mesaId);
+    try {
+      const res = await api.post<{ id: number; codigo: string }>('/comandas', {
+        elemento_plano_id: mesa ? mesa.id : null,
+        mesa_nombre: mesa ? mesa.nombre : 'Pedido Web / Recoger',
+        origen: 'web_cliente',
+        cliente_id: cliente.id,
+        cliente_nombre: cliente.nombre,
+        comensales: 1,
+        notas,
+        lineas: carrito.map((x) => ({
+          articulo_id: x.art.id,
+          articulo_nombre: x.art.nombre,
+          cantidad: x.cant,
+          precio_unitario: x.art.precio_venta,
+          iva: x.art.iva,
+          destino: x.art.destino,
+          notas: 'Pedido Web Cliente',
+        })),
+      });
+      setCarrito([]);
+      setNotas('');
+      refreshGlobal();
+      showToast(`Comanda ${res.codigo} enviada a Cocina y Barra!`);
+    } catch (err: any) {
+      showToast(err.message, 'err');
+    }
+  };
+
+  if (!cliente) {
+    return (
+      <div className="p-4 md:p-10 max-w-md mx-auto">
+        <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 shadow-2xl">
+          <div className="text-center space-y-1">
+            <Globe className="w-10 h-10 text-orange-500 mx-auto" />
+            <h2 className="text-xl font-bold text-white">Carta Digital & Comandas Web</h2>
+            <p className="text-xs text-slate-400">Identifícate para realizar tu comanda desde tu mesa o para recoger</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => setModoRegistro(false)} className={`py-2 rounded-xl text-xs font-bold ${!modoRegistro ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+              Ya soy cliente
+            </button>
+            <button onClick={() => setModoRegistro(true)} className={`py-2 rounded-xl text-xs font-bold ${modoRegistro ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+              Registrarme
+            </button>
+          </div>
+
+          {!modoRegistro ? (
+            <form onSubmit={handleLogin} className="space-y-3">
+              <div>
+                <label className="text-xs text-slate-400">Teléfono, Email o NIF</label>
+                <input required value={loginForm.identificador} onChange={(e) => setLoginForm({ ...loginForm, identificador: e.target.value })} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              </div>
+              <div>
+                <label className="text-xs text-slate-400">PIN Web (Demo: 1234)</label>
+                <input required type="password" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} className="w-full mt-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              </div>
+              <button type="submit" className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm">
+                Acceder a la Carta
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegistro} className="space-y-3">
+              <input required placeholder="Nombre completo" value={regForm.nombre} onChange={(e) => setRegForm({ ...regForm, nombre: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              <input required placeholder="Teléfono móvil" value={regForm.telefono} onChange={(e) => setRegForm({ ...regForm, telefono: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              <input placeholder="Email" value={regForm.email} onChange={(e) => setRegForm({ ...regForm, email: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              <input required placeholder="PIN de acceso (4 dígitos)" value={regForm.pin_web} onChange={(e) => setRegForm({ ...regForm, pin_web: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              <button type="submit" className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+                <UserPlus className="w-4 h-4" /> Crear Cuenta y Pedir
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const total = carrito.reduce((s, x) => s + x.art.precio_venta * x.cant, 0);
+  const visibles = famActiva === 0 ? articulos : articulos.filter((a) => a.familia_id === famActiva);
+
+  return (
+    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-5">
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-bold text-white text-lg">Hola, {cliente.nombre}</h2>
+          <p className="text-xs text-slate-400">Puntos acumulados: <b className="text-orange-400">{cliente.puntos}</b></p>
+        </div>
+        <div className="flex items-center gap-3">
+          <select value={mesaId} onChange={(e) => setMesaId(Number(e.target.value))} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+            <option value={0}>Para recoger en Barra</option>
+            {mesas.map((m) => (
+              <option key={m.id} value={m.id}>Estoy en {m.nombre} ({m.zona})</option>
+            ))}
+          </select>
+          <button onClick={() => setCliente(null)} className="p-2 rounded-xl bg-slate-800 text-slate-300 hover:text-white" title="Cerrar sesión">
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div className="grid lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-8 space-y-4">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar">
+            <button onClick={() => setFamActiva(0)} className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 border ${famActiva === 0 ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>Toda la Carta</button>
+            {familias.map((f) => (
+              <button key={f.id} onClick={() => setFamActiva(f.id)} className={`px-3 py-2 rounded-xl text-xs font-bold shrink-0 border ${famActiva === f.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>{f.nombre}</button>
+            ))}
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            {visibles.map((art) => (
+              <div key={art.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="font-bold text-white text-sm">{art.nombre}</div>
+                  {art.descripcion && <p className="text-xs text-slate-400">{art.descripcion}</p>}
+                  {art.alergenos && <span className="inline-block text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">Alérgenos: {art.alergenos}</span>}
+                  <div className="font-black text-orange-400 text-sm pt-1">{art.precio_venta.toFixed(2)} €</div>
+                </div>
+                <button onClick={() => addItem(art)} className="self-end p-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white shrink-0">
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 h-fit space-y-4">
+          <h3 className="font-bold text-white flex items-center gap-2">
+            <ShoppingBag className="w-4 h-4 text-orange-400" /> Tu Pedido
+          </h3>
+          {carrito.length === 0 ? (
+            <p className="text-xs text-slate-500 py-4 text-center">Selecciona platos o bebidas de la carta.</p>
+          ) : (
+            <div className="space-y-2">
+              {carrito.map((c) => (
+                <div key={c.art.id} className="flex justify-between items-center text-xs bg-slate-950 px-3 py-2 rounded-xl border border-slate-800">
+                  <span className="font-semibold text-white">{c.cant}x {c.art.nombre}</span>
+                  <span className="font-bold text-orange-400">{(c.cant * c.art.precio_venta).toFixed(2)} €</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <input value={notas} onChange={(e) => setNotas(e.target.value)} placeholder="Alergias o comentarios..." className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white" />
+          <div className="flex justify-between font-bold text-white border-t border-slate-800 pt-3">
+            <span>Total</span>
+            <span className="text-emerald-400 text-lg">{total.toFixed(2)} €</span>
+          </div>
+          <button onClick={enviarPedidoWeb} disabled={!carrito.length} className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 disabled:opacity-40 text-white font-bold text-sm flex items-center justify-center gap-2">
+            <Send className="w-4 h-4" /> Enviar Comanda
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

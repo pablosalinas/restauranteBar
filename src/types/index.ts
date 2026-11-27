@@ -1,0 +1,304 @@
+export type RolEmpleado = 'admin' | 'camarero' | 'cocinero' | 'barra' | 'cajero';
+export type DestinoPreparacion = 'cocina' | 'barra' | 'ninguno';
+export type TipoElementoPlano = 'mesa' | 'barra' | 'cocina' | 'zona';
+export type EstadoMesa = 'libre' | 'ocupada' | 'cuenta' | 'reservada';
+export type EstadoComanda = 'abierta' | 'en_preparacion' | 'lista' | 'servida' | 'cobrada' | 'anulada';
+export type EstadoLinea = 'pendiente' | 'preparando' | 'listo' | 'servido' | 'anulado';
+export type TipoSerie = 'TICKET' | 'FACTURA_VENTA' | 'ALBARAN_COMPRA' | 'FACTURA_COMPRA' | 'FACTURA_ACREEDOR';
+export type MetodoPago = 'efectivo' | 'tarjeta' | 'bizum' | 'mixto';
+
+export interface Configuracion {
+  nombre_local: string;
+  cif: string;
+  direccion: string;
+  telefono: string;
+  email: string;
+  moneda: string;
+  iva_defecto: number;
+  pasarela_modo: 'simulador' | 'stripe' | 'redsys';
+  stripe_public_key: string;
+  redsys_merchant_code: string;
+  pie_ticket: string;
+  verifactu_activo?: string;
+  verifactu_entorno?: 'pruebas' | 'produccion';
+  verifactu_software_id?: string;
+  verifactu_certificado?: string;
+}
+
+export interface SerieDocumento {
+  id: number;
+  tipo: TipoSerie;
+  prefijo: string;
+  descripcion: string;
+  ultimo_numero: number;
+  predeterminada: number;
+  activo: number;
+}
+
+export interface ElementoPlano {
+  id: number;
+  nombre: string;
+  tipo: TipoElementoPlano;
+  zona: string;
+  capacidad: number;
+  forma: 'cuadrada' | 'redonda' | 'rectangular';
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  estado: EstadoMesa;
+  comensales_actuales: number;
+  reserva_nombre?: string;
+  reserva_hora?: string;
+  activo: number;
+}
+
+export interface Familia {
+  id: number;
+  nombre: string;
+  tipo_general: 'comida' | 'bebida' | 'otros';
+  destino: DestinoPreparacion;
+  color: string;
+  orden: number;
+  activo: number;
+}
+
+export interface Articulo {
+  id: number;
+  codigo: string;
+  nombre: string;
+  familia_id: number;
+  familia_nombre?: string;
+  tipo: string;
+  precio_venta: number;
+  precio_coste: number;
+  iva: number;
+  stock_actual: number;
+  stock_minimo: number;
+  unidad: string;
+  destino: DestinoPreparacion;
+  alergenos: string;
+  disponible_web: number;
+  descripcion: string;
+  activo: number;
+}
+
+export interface Cliente {
+  id: number;
+  nombre: string;
+  nif: string;
+  telefono: string;
+  email: string;
+  direccion: string;
+  pin_web: string;
+  puntos: number;
+  notas: string;
+  activo: number;
+}
+
+export interface Proveedor {
+  id: number;
+  nombre: string;
+  nif: string;
+  telefono: string;
+  email: string;
+  direccion: string;
+  condiciones_pago: string;
+  activo: number;
+}
+
+export interface Acreedor {
+  id: number;
+  nombre: string;
+  nif: string;
+  categoria: string;
+  telefono: string;
+  email: string;
+  direccion: string;
+  activo: number;
+}
+
+export interface Empleado {
+  id: number;
+  nombre: string;
+  rol: RolEmpleado;
+  pin: string;
+  telefono: string;
+  email: string;
+  activo: number;
+}
+
+export interface ComandaLinea {
+  id: number;
+  comanda_id: number;
+  articulo_id: number;
+  articulo_nombre: string;
+  cantidad: number;
+  precio_unitario: number;
+  iva: number;
+  descuento_pct: number;
+  destino: DestinoPreparacion;
+  estado: EstadoLinea;
+  notas: string;
+  aviso_camarero: number;
+  fecha_creacion: string;
+  activo: number;
+}
+
+export interface Comanda {
+  id: number;
+  codigo: string;
+  elemento_plano_id: number | null;
+  mesa_nombre: string;
+  origen: 'camarero' | 'tpv' | 'web_cliente';
+  cliente_id: number | null;
+  cliente_nombre: string;
+  empleado_id: number | null;
+  empleado_nombre: string;
+  comensales: number;
+  estado: EstadoComanda;
+  notas: string;
+  fecha_creacion: string;
+  fecha_actualizacion: string;
+  activo: number;
+  lineas: ComandaLinea[];
+}
+
+export interface DocumentoVentaLinea {
+  id?: number;
+  documento_id?: number;
+  articulo_id: number | null;
+  descripcion: string;
+  cantidad: number;
+  precio_unitario: number;
+  iva: number;
+  descuento_pct: number;
+  subtotal: number;
+}
+
+export interface DocumentoVenta {
+  id: number;
+  serie_id: number;
+  numero_completo: string;
+  tipo: 'TICKET' | 'FACTURA_VENTA';
+  comanda_id: number | null;
+  cliente_id: number | null;
+  cliente_nombre: string;
+  cliente_nif: string;
+  empleado_id: number | null;
+  empleado_nombre?: string;
+  metodo_pago: MetodoPago;
+  pagos_detalle?: string;
+  transaccion_pasarela?: string;
+  base_imponible: number;
+  total_iva: number;
+  total: number;
+  efectivo_entregado: number;
+  cambio: number;
+  fecha: string;
+  verifactu_estado?: 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'no_aplica';
+  verifactu_hash?: string;
+  verifactu_hash_anterior?: string;
+  verifactu_qr_url?: string;
+  verifactu_csv?: string;
+  verifactu_fecha_envio?: string;
+  activo: number;
+  lineas?: DocumentoVentaLinea[];
+}
+
+export interface AlbaranLinea {
+  id?: number;
+  albaran_id?: number;
+  articulo_id: number;
+  articulo_nombre: string;
+  cantidad: number;
+  precio_coste: number;
+  iva: number;
+  subtotal: number;
+}
+
+export interface AlbaranCompra {
+  id: number;
+  serie_id: number;
+  numero_completo: string;
+  proveedor_id: number;
+  proveedor_nombre: string;
+  fecha: string;
+  estado: 'pendiente_facturar' | 'facturado';
+  factura_compra_id: number | null;
+  base_imponible: number;
+  total_iva: number;
+  total: number;
+  notas: string;
+  activo: number;
+  lineas?: AlbaranLinea[];
+}
+
+export interface FacturaCompra {
+  id: number;
+  serie_id: number;
+  numero_completo: string;
+  proveedor_id: number;
+  proveedor_nombre: string;
+  numero_factura_proveedor: string;
+  fecha: string;
+  fecha_vencimiento: string;
+  estado_pago: 'pendiente' | 'pagada';
+  base_imponible: number;
+  total_iva: number;
+  total: number;
+  notas: string;
+  albaranes_ids?: number[];
+  activo: number;
+}
+
+export interface FacturaAcreedor {
+  id: number;
+  serie_id: number;
+  numero_completo: string;
+  acreedor_id: number;
+  acreedor_nombre: string;
+  concepto: string;
+  numero_factura_acreedor: string;
+  fecha: string;
+  fecha_vencimiento: string;
+  estado_pago: 'pendiente' | 'pagada';
+  base_imponible: number;
+  iva_pct: number;
+  total_iva: number;
+  total: number;
+  activo: number;
+}
+
+export interface SugerenciaCompra {
+  id: number;
+  origen: 'cocina' | 'barra' | 'sistema';
+  articulo_id: number | null;
+  articulo_nombre: string;
+  cantidad_sugerida: number;
+  prioridad: 'alta' | 'media' | 'baja';
+  motivo: string;
+  empleado_nombre: string;
+  estado: 'pendiente' | 'revisada' | 'pedida';
+  fecha: string;
+  activo: number;
+}
+
+export interface DashboardResumen {
+  ventas_hoy: number;
+  tickets_hoy: number;
+  comandas_activas: number;
+  mesas_ocupadas: number;
+  mesas_totales: number;
+  sugerencias_pendientes: number;
+  articulos_bajo_stock: Articulo[];
+  avisos_camareros: Array<{
+    comanda_id: number;
+    mesa_nombre: string;
+    articulo_nombre: string;
+    cantidad: number;
+    destino: DestinoPreparacion;
+    linea_id: number;
+  }>;
+  top_articulos: Array<{ nombre: string; cantidad: number; total: number }>;
+}

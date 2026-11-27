@@ -1,0 +1,411 @@
+<?php
+// Conexión PDO SQLite ligera para IONOS (sin frameworks, mínimo consumo de recursos)
+// Regla estricta: migraciones aditivas y borrado lógico (activo = 0). Prohibido DELETE/DROP/TRUNCATE.
+
+function get_db(): PDO {
+    static $pdo = null;
+    if ($pdo !== null) return $pdo;
+
+    $dataDir = __DIR__ . '/data';
+    if (!is_dir($dataDir)) {
+        mkdir($dataDir, 0755, true);
+    }
+    $dbPath = $dataDir . '/restaurante.sqlite';
+    $isNew = !file_exists($dbPath);
+
+    $pdo = new PDO('sqlite:' . $dbPath);
+    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $pdo->setAttribute(PDO::ATTR_DEFAULT_FETCH_MODE, PDO::FETCH_ASSOC);
+    $pdo->exec('PRAGMA journal_mode = WAL;');
+    $pdo->exec('PRAGMA foreign_keys = ON;');
+
+    init_schema($pdo);
+    if ($isNew || (int)$pdo->query("SELECT COUNT(*) FROM familias")->fetchColumn() === 0) {
+        seed_initial_data($pdo);
+    }
+    return $pdo;
+}
+
+function init_schema(PDO $pdo): void {
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS configuracion (
+            clave TEXT PRIMARY KEY,
+            valor TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS series_documentos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            tipo TEXT NOT NULL,
+            prefijo TEXT NOT NULL,
+            descripcion TEXT NOT NULL,
+            ultimo_numero INTEGER NOT NULL DEFAULT 0,
+            predeterminada INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS elementos_plano (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            tipo TEXT NOT NULL DEFAULT 'mesa',
+            zona TEXT NOT NULL DEFAULT 'Salón',
+            capacidad INTEGER NOT NULL DEFAULT 4,
+            forma TEXT NOT NULL DEFAULT 'cuadrada',
+            x INTEGER NOT NULL DEFAULT 40,
+            y INTEGER NOT NULL DEFAULT 40,
+            w INTEGER NOT NULL DEFAULT 90,
+            h INTEGER NOT NULL DEFAULT 90,
+            estado TEXT NOT NULL DEFAULT 'libre',
+            comensales_actuales INTEGER NOT NULL DEFAULT 0,
+            reserva_nombre TEXT DEFAULT '',
+            reserva_hora TEXT DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS familias (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            tipo_general TEXT NOT NULL DEFAULT 'comida',
+            destino TEXT NOT NULL DEFAULT 'cocina',
+            color TEXT NOT NULL DEFAULT '#ea580c',
+            orden INTEGER NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS articulos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT NOT NULL DEFAULT '',
+            nombre TEXT NOT NULL,
+            familia_id INTEGER NOT NULL,
+            tipo TEXT NOT NULL DEFAULT '',
+            precio_venta REAL NOT NULL DEFAULT 0,
+            precio_coste REAL NOT NULL DEFAULT 0,
+            iva REAL NOT NULL DEFAULT 10,
+            stock_actual REAL NOT NULL DEFAULT 0,
+            stock_minimo REAL NOT NULL DEFAULT 5,
+            unidad TEXT NOT NULL DEFAULT 'ud',
+            destino TEXT NOT NULL DEFAULT 'cocina',
+            alergenos TEXT NOT NULL DEFAULT '',
+            disponible_web INTEGER NOT NULL DEFAULT 1,
+            descripcion TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS clientes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            nif TEXT NOT NULL DEFAULT '',
+            telefono TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            direccion TEXT NOT NULL DEFAULT '',
+            pin_web TEXT NOT NULL DEFAULT '1234',
+            puntos INTEGER NOT NULL DEFAULT 0,
+            notas TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS proveedores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            nif TEXT NOT NULL DEFAULT '',
+            telefono TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            direccion TEXT NOT NULL DEFAULT '',
+            condiciones_pago TEXT NOT NULL DEFAULT '30 días',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS acreedores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            nif TEXT NOT NULL DEFAULT '',
+            categoria TEXT NOT NULL DEFAULT 'Suministros',
+            telefono TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            direccion TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS empleados (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            rol TEXT NOT NULL DEFAULT 'camarero',
+            pin TEXT NOT NULL DEFAULT '0000',
+            telefono TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS comandas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            codigo TEXT NOT NULL,
+            elemento_plano_id INTEGER,
+            mesa_nombre TEXT NOT NULL DEFAULT 'Barra / Directa',
+            origen TEXT NOT NULL DEFAULT 'camarero',
+            cliente_id INTEGER,
+            cliente_nombre TEXT NOT NULL DEFAULT '',
+            empleado_id INTEGER,
+            empleado_nombre TEXT NOT NULL DEFAULT '',
+            comensales INTEGER NOT NULL DEFAULT 1,
+            estado TEXT NOT NULL DEFAULT 'abierta',
+            notas TEXT NOT NULL DEFAULT '',
+            fecha_creacion TEXT NOT NULL,
+            fecha_actualizacion TEXT NOT NULL,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS comanda_lineas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            comanda_id INTEGER NOT NULL,
+            articulo_id INTEGER NOT NULL,
+            articulo_nombre TEXT NOT NULL,
+            cantidad REAL NOT NULL DEFAULT 1,
+            precio_unitario REAL NOT NULL DEFAULT 0,
+            iva REAL NOT NULL DEFAULT 10,
+            descuento_pct REAL NOT NULL DEFAULT 0,
+            destino TEXT NOT NULL DEFAULT 'cocina',
+            estado TEXT NOT NULL DEFAULT 'pendiente',
+            notas TEXT NOT NULL DEFAULT '',
+            aviso_camarero INTEGER NOT NULL DEFAULT 0,
+            fecha_creacion TEXT NOT NULL,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS documentos_venta (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            serie_id INTEGER NOT NULL,
+            numero_completo TEXT NOT NULL,
+            tipo TEXT NOT NULL,
+            comanda_id INTEGER,
+            cliente_id INTEGER,
+            cliente_nombre TEXT NOT NULL DEFAULT 'Cliente Contado',
+            cliente_nif TEXT NOT NULL DEFAULT '',
+            empleado_id INTEGER,
+            empleado_nombre TEXT NOT NULL DEFAULT '',
+            metodo_pago TEXT NOT NULL DEFAULT 'efectivo',
+            pagos_detalle TEXT NOT NULL DEFAULT '',
+            transaccion_pasarela TEXT NOT NULL DEFAULT '',
+            base_imponible REAL NOT NULL DEFAULT 0,
+            total_iva REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            efectivo_entregado REAL NOT NULL DEFAULT 0,
+            cambio REAL NOT NULL DEFAULT 0,
+            fecha TEXT NOT NULL,
+            verifactu_estado TEXT NOT NULL DEFAULT 'pendiente',
+            verifactu_hash TEXT NOT NULL DEFAULT '',
+            verifactu_hash_anterior TEXT NOT NULL DEFAULT '',
+            verifactu_qr_url TEXT NOT NULL DEFAULT '',
+            verifactu_csv TEXT NOT NULL DEFAULT '',
+            verifactu_fecha_envio TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS documentos_venta_lineas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            documento_id INTEGER NOT NULL,
+            articulo_id INTEGER,
+            descripcion TEXT NOT NULL,
+            cantidad REAL NOT NULL DEFAULT 1,
+            precio_unitario REAL NOT NULL DEFAULT 0,
+            iva REAL NOT NULL DEFAULT 10,
+            descuento_pct REAL NOT NULL DEFAULT 0,
+            subtotal REAL NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS albaranes_compra (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            serie_id INTEGER NOT NULL,
+            numero_completo TEXT NOT NULL,
+            proveedor_id INTEGER NOT NULL,
+            proveedor_nombre TEXT NOT NULL,
+            fecha TEXT NOT NULL,
+            estado TEXT NOT NULL DEFAULT 'pendiente_facturar',
+            factura_compra_id INTEGER,
+            base_imponible REAL NOT NULL DEFAULT 0,
+            total_iva REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            notas TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS albaran_lineas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            albaran_id INTEGER NOT NULL,
+            articulo_id INTEGER NOT NULL,
+            articulo_nombre TEXT NOT NULL,
+            cantidad REAL NOT NULL DEFAULT 1,
+            precio_coste REAL NOT NULL DEFAULT 0,
+            iva REAL NOT NULL DEFAULT 10,
+            subtotal REAL NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS facturas_compra (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            serie_id INTEGER NOT NULL,
+            numero_completo TEXT NOT NULL,
+            proveedor_id INTEGER NOT NULL,
+            proveedor_nombre TEXT NOT NULL,
+            numero_factura_proveedor TEXT NOT NULL DEFAULT '',
+            fecha TEXT NOT NULL,
+            fecha_vencimiento TEXT NOT NULL DEFAULT '',
+            estado_pago TEXT NOT NULL DEFAULT 'pendiente',
+            base_imponible REAL NOT NULL DEFAULT 0,
+            total_iva REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            notas TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS facturas_acreedores (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            serie_id INTEGER NOT NULL,
+            numero_completo TEXT NOT NULL,
+            acreedor_id INTEGER NOT NULL,
+            acreedor_nombre TEXT NOT NULL,
+            concepto TEXT NOT NULL,
+            numero_factura_acreedor TEXT NOT NULL DEFAULT '',
+            fecha TEXT NOT NULL,
+            fecha_vencimiento TEXT NOT NULL DEFAULT '',
+            estado_pago TEXT NOT NULL DEFAULT 'pendiente',
+            base_imponible REAL NOT NULL DEFAULT 0,
+            iva_pct REAL NOT NULL DEFAULT 21,
+            total_iva REAL NOT NULL DEFAULT 0,
+            total REAL NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS sugerencias_compra (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            origen TEXT NOT NULL DEFAULT 'cocina',
+            articulo_id INTEGER,
+            articulo_nombre TEXT NOT NULL,
+            cantidad_sugerida REAL NOT NULL DEFAULT 1,
+            prioridad TEXT NOT NULL DEFAULT 'media',
+            motivo TEXT NOT NULL DEFAULT '',
+            empleado_nombre TEXT NOT NULL DEFAULT '',
+            estado TEXT NOT NULL DEFAULT 'pendiente',
+            fecha TEXT NOT NULL,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS pagos_pasarela (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            referencia TEXT NOT NULL,
+            documento_venta_id INTEGER,
+            importe REAL NOT NULL DEFAULT 0,
+            ultimos_4 TEXT NOT NULL DEFAULT '',
+            titular TEXT NOT NULL DEFAULT '',
+            marca TEXT NOT NULL DEFAULT 'VISA',
+            estado TEXT NOT NULL DEFAULT 'aprobado',
+            modo TEXT NOT NULL DEFAULT 'simulador',
+            fecha TEXT NOT NULL,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+    ");
+}
+
+function seed_initial_data(PDO $pdo): void {
+    $cfg = [
+        'nombre_local' => 'Restaurante & Bar Moratalla',
+        'cif' => 'B30123456',
+        'direccion' => 'C/ Mayor, 12 — 30440 Moratalla (Murcia)',
+        'telefono' => '968 730 000',
+        'email' => 'info@moratalla-murcia.com',
+        'moneda' => 'EUR',
+        'iva_defecto' => '10',
+        'pasarela_modo' => 'simulador',
+        'stripe_public_key' => '',
+        'redsys_merchant_code' => '',
+        'pie_ticket' => '¡Gracias por su visita! IVA incluido.',
+        'verifactu_activo' => '1',
+        'verifactu_entorno' => 'pruebas',
+        'verifactu_software_id' => 'RB-VERIFACTU-2026',
+        'verifactu_certificado' => 'Certificado FNMT Demo'
+    ];
+    $stmtCfg = $pdo->prepare("INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)");
+    foreach ($cfg as $k => $v) $stmtCfg->execute([$k, $v]);
+
+    $series = [
+        ['TICKET', 'TK-2026-', 'Tickets TPV Barra y Sala', 0, 1],
+        ['TICKET', 'TK-TER-', 'Tickets Terraza', 0, 0],
+        ['FACTURA_VENTA', 'FV-2026-', 'Facturas de Servicios y Venta', 0, 1],
+        ['ALBARAN_COMPRA', 'AL-2026-', 'Albaranes de Recepción Mercancía', 0, 1],
+        ['FACTURA_COMPRA', 'FC-2026-', 'Facturas de Proveedores', 0, 1],
+        ['FACTURA_ACREEDOR', 'AC-2026-', 'Facturas de Acreedores y Suministros', 0, 1],
+    ];
+    $stmtS = $pdo->prepare("INSERT INTO series_documentos (tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES (?, ?, ?, ?, ?)");
+    foreach ($series as $s) $stmtS->execute($s);
+
+    $plano = [
+        ['Cocina Central', 'cocina', 'Cocina', 0, 'rectangular', 30, 20, 220, 90, 'libre'],
+        ['Barra Principal', 'barra', 'Barra', 8, 'rectangular', 280, 20, 260, 80, 'libre'],
+        ['Barra Terraza', 'barra', 'Terraza', 4, 'rectangular', 580, 20, 170, 70, 'libre'],
+        ['Mesa 1', 'mesa', 'Salón', 4, 'cuadrada', 40, 150, 90, 90, 'libre'],
+        ['Mesa 2', 'mesa', 'Salón', 4, 'cuadrada', 160, 150, 90, 90, 'libre'],
+        ['Mesa 3', 'mesa', 'Salón', 6, 'rectangular', 290, 150, 130, 90, 'libre'],
+        ['Mesa 4', 'mesa', 'Salón', 2, 'redonda', 460, 150, 80, 80, 'libre'],
+        ['Mesa 5', 'mesa', 'Salón', 8, 'rectangular', 40, 280, 150, 95, 'libre'],
+        ['Mesa 6', 'mesa', 'Salón', 4, 'redonda', 230, 280, 90, 90, 'libre'],
+        ['Terraza 1', 'mesa', 'Terraza', 4, 'cuadrada', 580, 130, 90, 90, 'libre'],
+        ['Terraza 2', 'mesa', 'Terraza', 6, 'rectangular', 580, 250, 130, 90, 'libre'],
+    ];
+    $stmtP = $pdo->prepare("INSERT INTO elementos_plano (nombre, tipo, zona, capacidad, forma, x, y, w, h, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    foreach ($plano as $p) $stmtP->execute($p);
+
+    $familias = [
+        ['Entremeses', 'comida', 'cocina', '#f59e0b', 1],
+        ['Verduras y Ensaladas', 'comida', 'cocina', '#10b981', 2],
+        ['Pescados', 'comida', 'cocina', '#06b6d4', 3],
+        ['Carnes', 'comida', 'cocina', '#ef4444', 4],
+        ['Postres', 'comida', 'cocina', '#ec4899', 5],
+        ['Refrescos y Aguas', 'bebida', 'barra', '#3b82f6', 6],
+        ['Cervezas', 'bebida', 'barra', '#eab308', 7],
+        ['Vinos', 'bebida', 'barra', '#8b5cf6', 8],
+        ['Cafés y Copas', 'bebida', 'barra', '#78716c', 9],
+    ];
+    $stmtF = $pdo->prepare("INSERT INTO familias (nombre, tipo_general, destino, color, orden) VALUES (?, ?, ?, ?, ?)");
+    foreach ($familias as $f) $stmtF->execute($f);
+
+    $articulos = [
+        ['ENT-01', 'Tabla de Ibéricos y Queso Curado', 1, 'Entremeses', 16.50, 7.20, 10, 18, 4, 'ración', 'cocina', 'Lácteos', 1, 'Selección de jamón ibérico, lomo y queso manchego'],
+        ['ENT-02', 'Croquetas Caseras de Jamón (8 ud)', 1, 'Entremeses', 9.50, 2.80, 10, 25, 6, 'ración', 'cocina', 'Gluten, Lácteos, Huevo', 1, 'Bechamel cremosa con jamón serrano'],
+        ['VER-01', 'Parrillada de Verduras de la Huerta', 2, 'Verduras', 11.00, 3.50, 10, 15, 5, 'ración', 'cocina', '', 1, 'Calabacín, berenjena, espárragos y pimientos a la brasa'],
+        ['VER-02', 'Ensalada Templada de Queso de Cabra', 2, 'Verduras', 10.50, 3.20, 10, 20, 5, 'ración', 'cocina', 'Lácteos, Frutos secos', 1, 'Mezclum, nueces, miel de romero y queso gratinado'],
+        ['PES-01', 'Lubina a la Espalda con Bilbaína', 3, 'Pescados', 19.00, 8.50, 10, 10, 4, 'ración', 'cocina', 'Pescado', 1, 'Lubina fresca a la plancha con ajos dorados'],
+        ['PES-02', 'Calamares a la Romana', 3, 'Pescados', 13.50, 5.00, 10, 14, 4, 'ración', 'cocina', 'Moluscos, Gluten', 1, 'Calamares frescos con alioli casero'],
+        ['CAR-01', 'Solomillo de Ternera a la Brasa', 4, 'Carnes', 23.50, 10.50, 10, 12, 4, 'ración', 'cocina', '', 1, 'Solomillo nacional con patatas panadera y pimientos'],
+        ['CAR-02', 'Chuletas de Cordero Segureño', 4, 'Carnes', 18.50, 8.20, 10, 9, 4, 'ración', 'cocina', '', 1, 'Cordero típico de la comarca a la brasa'],
+        ['POS-01', 'Tarta de Queso al Horno', 5, 'Postres', 6.00, 1.80, 10, 16, 4, 'ud', 'cocina', 'Lácteos, Huevo, Gluten', 1, 'Cremosa con coulis de frutos rojos'],
+        ['BEB-01', 'Agua Mineral 500ml', 6, 'Bebidas', 2.20, 0.45, 10, 80, 20, 'botella', 'barra', '', 1, ''],
+        ['BEB-02', 'Coca-Cola / Fanta 330ml', 6, 'Bebidas', 2.80, 0.70, 10, 65, 15, 'ud', 'barra', '', 1, ''],
+        ['CER-01', 'Caña de Cerveza Estrella Levante', 7, 'Cervezas', 2.50, 0.65, 10, 120, 24, 'ud', 'barra', 'Gluten', 1, 'Tirada bien fría'],
+        ['CER-02', 'Tercio Reserva 1906', 7, 'Cervezas', 3.50, 1.05, 10, 48, 12, 'botella', 'barra', 'Gluten', 1, ''],
+        ['VIN-01', 'Copa Vino Tinto Bullas D.O.', 8, 'Vinos', 3.80, 1.10, 10, 30, 8, 'ud', 'barra', 'Sulfitos', 1, 'Crianza de la tierra'],
+        ['VIN-02', 'Botella Rioja Crianza', 8, 'Vinos', 18.00, 6.80, 10, 18, 6, 'botella', 'barra', 'Sulfitos', 1, ''],
+        ['CAF-01', 'Café Solo / Cortado / Con Leche', 9, 'Cafés', 1.80, 0.35, 10, 200, 30, 'ud', 'barra', 'Lácteos', 1, ''],
+        ['COP-01', 'Gin Tonic Premium', 9, 'Copas', 8.50, 2.40, 21, 25, 6, 'ud', 'barra', '', 1, 'Con tónica y cítricos'],
+    ];
+    $stmtA = $pdo->prepare("INSERT INTO articulos (codigo, nombre, familia_id, tipo, precio_venta, precio_coste, iva, stock_actual, stock_minimo, unidad, destino, alergenos, disponible_web, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    foreach ($articulos as $a) $stmtA->execute($a);
+
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Pablo (Admin)', 'admin', '1234', '600111222']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Lucía (Camarera)', 'camarero', '1111', '600222333']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Carlos (Cocina)', 'cocinero', '2222', '600333444']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Marta (Barra)', 'barra', '3333', '600444555']);
+
+    $pdo->prepare("INSERT INTO clientes (nombre, nif, telefono, email, direccion, pin_web, puntos) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        ->execute(['Cliente Demo Web', '12345678A', '611223344', 'cliente@moratalla-murcia.com', 'Plaza del Ayuntamiento, 1', '1234', 25]);
+    $pdo->prepare("INSERT INTO clientes (nombre, nif, telefono, email, direccion, pin_web, puntos) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        ->execute(['Empresa Local S.L.', 'B30998877', '968731122', 'administracion@empresalocal.es', 'Polígono Industrial, 4', '4321', 120]);
+
+    $pdo->prepare("INSERT INTO proveedores (nombre, nif, telefono, email, direccion, condiciones_pago) VALUES (?, ?, ?, ?, ?, ?)")
+        ->execute(['Distribuciones Murcia Hostelería S.L.', 'B30554433', '968200100', 'pedidos@distmurcia.es', 'Mercamurcia Nave 8', '30 días']);
+    $pdo->prepare("INSERT INTO proveedores (nombre, nif, telefono, email, direccion, condiciones_pago) VALUES (?, ?, ?, ?, ?, ?)")
+        ->execute(['Cárnicas del Noroeste', 'B30776655', '968701122', 'ventas@carnicasnoroeste.es', 'Caravaca de la Cruz', 'Contado / 15 días']);
+
+    $pdo->prepare("INSERT INTO acreedores (nombre, nif, categoria, telefono, email) VALUES (?, ?, ?, ?, ?)")
+        ->execute(['Iberdrola Clientes S.A.U.', 'A95758389', 'Suministros (Luz)', '900225235', 'facturas@iberdrola.es']);
+    $pdo->prepare("INSERT INTO acreedores (nombre, nif, categoria, telefono, email) VALUES (?, ?, ?, ?, ?)")
+        ->execute(['Asesoría Moratalla', 'B30119988', 'Gestoría', '968730555', 'info@asesoriamoratalla.es']);
+}

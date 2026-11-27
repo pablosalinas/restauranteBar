@@ -1,0 +1,6 @@
+node_modules/
+dist/
+server/dev-db.json
+public/api/data/
+*.log
+.DS_Store

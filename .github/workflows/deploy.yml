@@ -1,0 +1,35 @@
+name: Deploy RestauranteBar to IONOS SFTP
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Deploy dist/ to IONOS via SFTP (/restaurantebar)
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.5
+        with:
+          server: ${{ secrets.SFTP_SERVER || secrets.SFTP_HOST }}
+          username: ${{ secrets.SFTP_USERNAME || secrets.SFTP_USER }}
+          password: ${{ secrets.SFTP_PASSWORD }}
+          port: ${{ secrets.SFTP_PORT || '22' }}
+          local_path: './dist/*'
+          remote_path: '/restaurantebar'
+          sftpArgs: '-o ConnectTimeout=10'
