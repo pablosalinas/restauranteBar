@@ -1,4 +1,4 @@
-name: Deploy RestauranteBar to IONOS (SFTP)
+name: Build & Deploy RestauranteBar to IONOS (SFTP)
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
 
 jobs:
   build-and-deploy:
-    name: Desplegar a www.moratalla-murcia.com/restaurantebar
+    name: Build y Despliegue a www.moratalla-murcia.com/restaurantebar
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -32,8 +32,8 @@ jobs:
           SFTP_REMOTE_PATH: ${{ secrets.SFTP_REMOTE_PATH }}
         run: |
           if [ -z "$SFTP_HOST" ] || [ -z "$SFTP_USER" ] || [ -z "$SFTP_PASS" ]; then
-            echo "::error::Faltan secretos SFTP_HOST, SFTP_USER o SFTP_PASS en Settings -> Secrets and variables -> Actions de este repositorio."
-            exit 1
+            echo "::notice::Secretos SFTP no configurados en restauranteBar. El despliegue se realiza desde Moratalla-Murcia-2026 o añadiendo SFTP_HOST, SFTP_USER, SFTP_PASS y SFTP_REMOTE_PATH en Settings -> Secrets."
+            exit 0
           fi
 
           if ! command -v lftp >/dev/null 2>&1; then
