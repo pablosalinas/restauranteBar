@@ -84,9 +84,17 @@ export function createDefaultPermisos(allOn = true): Record<string, PermisoNodo>
   return map;
 }
 
+export function esAdminWeb(empleado: Empleado | null): boolean {
+  return Boolean(empleado && ['superusuario', 'web_admin', 'web_usuario'].includes(empleado.rol));
+}
+
+export function esGestorSaas(empleado: Empleado | null): boolean {
+  return Boolean(empleado && ['superusuario', 'web_admin', 'web_usuario', 'saas_admin', 'saas_usuario'].includes(empleado.rol));
+}
+
 export function resolverPermiso(empleado: Empleado | null, key: string): PermisoNodo {
   if (!empleado) return EMPTY_PERMISO;
-  if (empleado.rol === 'superusuario') return FULL_PERMISO;
+  if (['superusuario', 'web_admin', 'web_usuario'].includes(empleado.rol)) return FULL_PERMISO;
   const perms = empleado.permisos;
   if (!perms) return FULL_PERMISO; // compatibilidad si no tiene perfil asignado
 

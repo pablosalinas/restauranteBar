@@ -856,6 +856,91 @@ const server = http.createServer(async (req, res) => {
       saveDB(db); return send({ ok: true });
     }
 
+    if (route === '/clientes/temporal' && method === 'POST') {
+      const cli = { id: nextId(db.clientes), ...body, empresa_id: Number(empresaId), es_temporal: 1, pin_web: '***', pin_hash: hashSecret('0000'), puntos: 0, activo: 1 };
+      db.clientes.push(cli);
+      saveDB(db);
+      return send({ ...cli, pin_web: '••••' }, 201);
+    }
+    const mCliBaja = route.match(/^\/clientes\/(\d+)\/baja$/);
+    if (mCliBaja && method === 'POST') {
+      const c = db.clientes.find((x) => x.id === Number(mCliBaja[1]));
+      if (c) c.activo = 0;
+      saveDB(db);
+      return send({ ok: true });
+    }
+    if (route === '/ventas/dividir' && method === 'POST') {
+      const now = nowStr();
+      const comandaId = Number(body.comanda_id || 0);
+      const cmd = comandaId ? db.comandas.find((x) => x.id === comandaId) : null;
+      const docsOut = [];
+      for (const parte of body.partes || []) {
+        const numCompleto = nextSerie(db, parte.serie_id);
+        let base = 0, totalIva = 0, total = 0;
+        for (const l of parte.lineas || []) {
+          const sub = Number(l.cantidad) * Number(l.precio_unitario) * (1 - Number(l.descuento_pct || 0) / 100);
+          const b = sub / (1 + Number(l.iva || 10) / 100);
+          base += b; totalIva += sub - b; total += sub;
+        }
+        const docId = nextId(db.documentos_venta);
+        const totalRound = Math.round(total * 100) / 100;
+        const doc = {
+          id: docId, serie_id: Number(parte.serie_id), numero_completo: numCompleto, tipo: parte.tipo || 'FACTURA_VENTA',
+          comanda_id: comandaId || null, comanda_codigo: cmd?.codigo || '', es_resumen_servicio: parte.es_resumen_servicio ? 1 : 0,
+          cliente_id: parte.cliente_id || null, cliente_nombre: parte.cliente_nombre || 'Cliente Contado', cliente_nif: parte.cliente_nif || '',
+          empleado_id: body.empleado_id || null, empleado_nombre: body.empleado_nombre || '', metodo_pago: parte.metodo_pago || 'efectivo',
+          base_imponible: Math.round(base * 100) / 100, total_iva: Math.round(totalIva * 100) / 100, total: totalRound,
+          efectivo_entregado: totalRound, cambio: 0, fecha: now, camarero_inicial: cmd?.empleado_nombre || '',
+          fecha_inicio_comanda: cmd?.fecha_creacion || now, fecha_fin_comanda: now, verifactu_estado: 'pendiente', activo: 1,
+        };
+        db.documentos_venta.push(doc);
+        const docLineas = [];
+        for (const l of parte.lineas || []) {
+          const dl = { id: nextId(db.documentos_venta_lineas), documento_id: docId, articulo_id: l.articulo_id || null, descripcion: l.descripcion, cantidad: Number(l.cantidad), precio_unitario: Number(l.precio_unitario), iva: Number(l.iva || 10), descuento_pct: Number(l.descuento_pct || 0), subtotal: Math.round(Number(l.cantidad) * Number(l.precio_unitario) * 100) / 100, activo: 1 };
+          db.documentos_venta_lineas.push(dl);
+          docLineas.push(dl);
+        }
+        docsOut.push({ ...doc, lineas: docLineas });
+      }
+      if (cmd) {
+        cmd.estado = 'cobrada'; cmd.fecha_actualizacion = now;
+        if (cmd.elemento_plano_id) {
+          const m = db.elementos_plano.find((e) => e.id === Number(cmd.elemento_plano_id));
+          if (m) { m.estado = 'libre'; m.comensales_actuales = 0; }
+        }
+      }
+      saveDB(db);
+      return send({ ok: true, documentos: docsOut }, 201);
+    }
+    const mSaasCliTog = route.match(/^\/saas\/clientes\/(\d+)\/toggle$/);
+    if (mSaasCliTog && method === 'POST') {
+      const c = db.saas_clientes.find((x) => x.id === Number(mSaasCliTog[1]));
+      if (c) c.habilitado = c.habilitado === 0 ? 1 : 0;
+      saveDB(db); return send({ ok: true });
+    }
+    const mSaasSubTog = route.match(/^\/saas\/suscripciones\/(\d+)\/toggle$/);
+    if (mSaasSubTog && method === 'POST') {
+      const s = db.saas_suscripciones.find((x) => x.id === Number(mSaasSubTog[1]));
+      if (s) s.habilitado = s.habilitado === 0 ? 1 : 0;
+      saveDB(db); return send({ ok: true });
+    }
+    if (route === '/saas/crear-restaurante' && method === 'POST') {
+      const cliId = Number(body.saas_cliente_id || 0);
+      const cli = db.saas_clientes.find((x) => x.id === cliId && x.activo === 1);
+      if (!cli || cli.habilitado === 0) return send({ error: 'Cliente SaaS deshabilitado o no encontrado' }, 403);
+      const limit = Number(cli.limite_empresas || db.configuracion.max_empresas_saas || 3);
+      const actuales = db.saas_suscripciones.filter((s) => s.saas_cliente_id === cliId && s.activo === 1).length;
+      if (actuales >= limit && callerRole !== 'superusuario') return send({ error: `Límite alcanzado: máximo ${limit} restaurantes permitidos.` }, 403);
+      const empId = nextId(db.empresas);
+      db.empresas.push({ id: empId, nombre: body.nombre, cif: body.nif || body.cif || '', activo: 1 });
+      const dias = Number(body.dias_prueba || 15);
+      const hoy = new Date().toISOString().slice(0, 10);
+      const fin = new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10);
+      db.saas_suscripciones.push({ id: nextId(db.saas_suscripciones), saas_cliente_id: cliId, empresa_id: empId, tarifa_id: body.tarifa_id || null, modo: 'demo', precio_mensual: 0, periodicidad: 'mensual', dias_prueba: dias, fecha_inicio_demo: hoy, fecha_fin_demo: fin, fecha_proxima_renovacion: hoy, estado: 'activo', habilitado: 1, activo: 1 });
+      saveDB(db);
+      return send({ ok: true, empresa_id: empId }, 201);
+    }
+
     send({ error: 'Ruta no encontrada: ' + route }, 404);
   } catch (err) {
     send({ error: err.message }, 500);

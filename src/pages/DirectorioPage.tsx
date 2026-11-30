@@ -728,9 +728,17 @@ export const DirectorioPage: React.FC = () => {
                     <label className="text-slate-400">Rol / Tipo Usuario</label>
                     <select value={editModal.data.rol || 'camarero'} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, rol: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
                       {empleado?.rol === 'superusuario' && <option value="superusuario">Superusuario</option>}
-                      <option value="admin">Administrador</option>
-                      <option value="camarero">Camarero</option>
-                      <option value="cocinero">Cocinero</option>
+                      {['superusuario', 'web_admin', 'web_usuario'].includes(empleado?.rol || '') && (
+                        <>
+                          <option value="web_admin">Admin de la Web</option>
+                          <option value="web_usuario">Usuario de la Web</option>
+                          <option value="saas_admin">Admin SaaS</option>
+                          <option value="saas_usuario">Usuario SaaS</option>
+                        </>
+                      )}
+                      <option value="admin">Administrador Restaurante</option>
+                      <option value="camarero">Camarero / Maitre</option>
+                      <option value="cocinero">Chef / Cocinero</option>
                       <option value="barra">Barra</option>
                       <option value="cajero">Cajero / TPV</option>
                     </select>

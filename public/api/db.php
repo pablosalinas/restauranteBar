@@ -425,8 +425,31 @@ function init_schema(PDO $pdo): void {
     foreach (['empresas', 'clientes', 'proveedores', 'acreedores', 'empleados'] as $tbl) {
         ensure_columns($pdo, $tbl, $fiscalCols);
     }
-    ensure_columns($pdo, 'empleados', ['perfil_id' => 'INTEGER', 'pin_hash' => "TEXT NOT NULL DEFAULT ''"]);
-    ensure_columns($pdo, 'clientes', ['pin_hash' => "TEXT NOT NULL DEFAULT ''"]);
+    ensure_columns($pdo, 'empleados', [
+        'perfil_id' => 'INTEGER',
+        'pin_hash' => "TEXT NOT NULL DEFAULT ''",
+        'empresas_ids' => "TEXT NOT NULL DEFAULT '[]'",
+        'saas_cliente_id' => 'INTEGER',
+    ]);
+    ensure_columns($pdo, 'clientes', [
+        'pin_hash' => "TEXT NOT NULL DEFAULT ''",
+        'empresa_id' => 'INTEGER NOT NULL DEFAULT 1',
+        'es_temporal' => 'INTEGER NOT NULL DEFAULT 0',
+        'mesa_nombre' => "TEXT NOT NULL DEFAULT ''",
+        'comensales' => 'INTEGER NOT NULL DEFAULT 1',
+    ]);
+    ensure_columns($pdo, 'saas_clientes', [
+        'limite_empresas' => 'INTEGER NOT NULL DEFAULT 3',
+        'habilitado' => 'INTEGER NOT NULL DEFAULT 1',
+        'rol_saas' => "TEXT NOT NULL DEFAULT 'saas_admin'",
+    ]);
+    ensure_columns($pdo, 'saas_suscripciones', [
+        'habilitado' => 'INTEGER NOT NULL DEFAULT 1',
+    ]);
+    ensure_columns($pdo, 'documentos_venta', [
+        'comanda_codigo' => "TEXT NOT NULL DEFAULT ''",
+        'es_resumen_servicio' => 'INTEGER NOT NULL DEFAULT 0',
+    ]);
     ensure_columns($pdo, 'documentos_venta', [
         'camarero_inicial' => "TEXT NOT NULL DEFAULT ''",
         'fecha_inicio_comanda' => "TEXT NOT NULL DEFAULT ''",
@@ -530,7 +553,8 @@ function seed_initial_data(PDO $pdo): void {
         'timeout_camarero' => '10',
         'timeout_cocinero' => '60',
         'timeout_barra' => '15',
-        'timeout_cajero' => '10'
+        'timeout_cajero' => '10',
+        'max_empresas_saas' => '3'
     ];
     $pdo->prepare("INSERT OR IGNORE INTO empresas (id, nombre, cif) VALUES (1, ?, ?)")->execute(['Restaurante & Bar Moratalla S.L.', 'B30123456']);
     $stmtCfg = $pdo->prepare("INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)");

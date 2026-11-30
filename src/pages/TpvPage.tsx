@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Banknote, CreditCard, Plus, Smartphone, Trash2 } from 'lucide-react';
+import { Banknote, CreditCard, Plus, Smartphone, Split, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { Articulo, Cliente, Comanda, DocumentoVenta, DocumentoVentaLinea, Familia, MetodoPago } from '../types';
 import { useApp } from '../context/AppContext';
 import { PaymentGatewayModal } from '../components/PaymentGatewayModal';
 import { PrintModal } from '../components/PrintModal';
+import { DividirCuentaModal } from '../components/DividirCuentaModal';
 
 export const TpvPage: React.FC = () => {
   const [params] = useSearchParams();
@@ -27,6 +28,7 @@ export const TpvPage: React.FC = () => {
   const [lineaLibre, setLineaLibre] = useState({ descripcion: '', precio: '' });
 
   const [pasarelaOpen, setPasarelaOpen] = useState(false);
+  const [dividirOpen, setDividirOpen] = useState(false);
   const [docImprimir, setDocImprimir] = useState<DocumentoVenta | null>(null);
 
   const cargar = async () => {
@@ -323,12 +325,22 @@ export const TpvPage: React.FC = () => {
               </div>
             )}
 
-            <button
-              onClick={handleCobrar}
-              className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-base shadow-lg shadow-emerald-600/20"
-            >
-              {metodoPago === 'tarjeta' ? 'Abrir Pasarela Tarjeta y Cobrar' : `Cobrar e Imprimir ${tipoDoc === 'TICKET' ? 'Ticket' : 'Factura'}`}
-            </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <button
+                onClick={handleCobrar}
+                className="sm:col-span-2 py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm shadow-lg shadow-emerald-600/20"
+              >
+                {metodoPago === 'tarjeta' ? 'Pasarela Tarjeta y Cobrar' : `Cobrar e Imprimir ${tipoDoc === 'TICKET' ? 'Ticket' : 'Factura'}`}
+              </button>
+              <button
+                type="button"
+                disabled={!lineas.length}
+                onClick={() => setDividirOpen(true)}
+                className="py-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-white font-bold text-xs flex items-center justify-center gap-1.5 border border-slate-700"
+              >
+                <Split className="w-4 h-4 text-orange-400" /> Dividir Cuenta
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -341,6 +353,24 @@ export const TpvPage: React.FC = () => {
             setPasarelaOpen(false);
             emitirVenta(ref);
           }}
+        />
+      )}
+
+      {dividirOpen && (
+        <DividirCuentaModal
+          comandaId={comandaId}
+          comandaCodigo={comandas.find((c) => c.id === comandaId)?.codigo}
+          lineas={lineas}
+          clientes={clientes}
+          series={series}
+          onClienteCreado={cargar}
+          onDone={async () => {
+            setLineas([]);
+            setComandaId(null);
+            await cargar();
+            refreshGlobal();
+          }}
+          onClose={() => setDividirOpen(false)}
         />
       )}
 

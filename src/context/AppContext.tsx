@@ -22,6 +22,10 @@ interface AppContextType {
 
 const DEFAULT_TIMEOUTS: Record<RolEmpleado, number> = {
   superusuario: 30,
+  web_admin: 25,
+  web_usuario: 20,
+  saas_admin: 20,
+  saas_usuario: 15,
   admin: 20,
   camarero: 10,
   cocinero: 60,

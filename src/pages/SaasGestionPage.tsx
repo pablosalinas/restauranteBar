@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, CheckCircle2, CreditCard, Plus, Receipt, RefreshCw, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../services/api';
-import { Empresa, PerfilUsuario, SaasCliente, SaasLogFacturacion, SaasSuscripcion, SaasTarifa } from '../types';
+import { Configuracion, Empresa, PerfilUsuario, SaasCliente, SaasLogFacturacion, SaasSuscripcion, SaasTarifa } from '../types';
 import { useApp } from '../context/AppContext';
+import { esGestorSaas } from '../utils/permisos';
 
 export const SaasGestionPage: React.FC = () => {
-  const { empleado, refreshGlobal, showToast } = useApp();
+  const { empleado, config, refreshGlobal, showToast } = useApp();
+  const esSuper = empleado?.rol === 'superusuario';
+  const [maxGlobal, setMaxGlobal] = useState<number>(3);
   const [tab, setTab] = useState<'suscripciones' | 'clientes' | 'tarifas' | 'logs'>('suscripciones');
 
   const [clientes, setClientes] = useState<SaasCliente[]>([]);
@@ -46,13 +49,14 @@ export const SaasGestionPage: React.FC = () => {
 
   useEffect(() => {
     cargar();
-  }, []);
+    if (config?.max_empresas_saas) setMaxGlobal(Number(config.max_empresas_saas));
+  }, [config]);
 
-  if (empleado?.rol !== 'superusuario') {
+  if (!esGestorSaas(empleado)) {
     return (
       <div className="p-8 max-w-lg mx-auto mt-12 bg-slate-900 border border-red-500/40 rounded-2xl text-center">
         <ShieldAlert className="w-10 h-10 text-red-400 mx-auto mb-2" />
-        <h2 className="font-bold text-white">Acceso Exclusivo del Supersuperusuario</h2>
+        <h2 className="font-bold text-white">Acceso Restringido a Gestión SaaS</h2>
       </div>
     );
   }
@@ -64,6 +68,37 @@ export const SaasGestionPage: React.FC = () => {
         <p className="text-sm text-slate-400">
           Controla los clientes que pagan por la plataforma, sus establecimientos (Demo / Operativo), tarifas por perfil y simulación de facturación
         </p>
+      </div>
+
+      {/* Parámetro Global: Máximo de empresas por usuario SaaS */}
+      <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div>
+          <div className="font-bold text-white">Máximo de restaurantes por cliente SaaS (Modo Demo)</div>
+          <div className="text-slate-400">Valor global predeterminado (editable únicamente por el Superusuario)</div>
+        </div>
+        <div className="flex items-center gap-2">
+          <input
+            type="number"
+            min={1}
+            max={50}
+            disabled={!esSuper}
+            value={maxGlobal}
+            onChange={(e) => setMaxGlobal(Number(e.target.value))}
+            className="w-20 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white text-center font-bold disabled:opacity-60"
+          />
+          {esSuper && (
+            <button
+              onClick={async () => {
+                await api.post('/configuracion', { max_empresas_saas: String(maxGlobal) });
+                refreshGlobal();
+                showToast(`Máximo global actualizado a ${maxGlobal} restaurantes`);
+              }}
+              className="px-3 py-2 rounded-xl bg-orange-600 text-white font-bold"
+            >
+              Guardar Límite
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar">
@@ -196,6 +231,18 @@ export const SaasGestionPage: React.FC = () => {
                   </button>
                   <button
                     onClick={async () => {
+                      await api.post(`/saas/suscripciones/${s.id}/toggle`, {});
+                      await cargar();
+                      showToast('Estado de establecimiento actualizado');
+                    }}
+                    className={`px-2.5 py-1.5 rounded-lg font-bold ${
+                      (s as any).habilitado === 0 ? 'bg-red-900/70 text-red-200' : 'bg-slate-800 text-emerald-300'
+                    }`}
+                  >
+                    {(s as any).habilitado === 0 ? 'Deshabilitado' : 'Habilitado'}
+                  </button>
+                  <button
+                    onClick={async () => {
                       await api.put(`/saas/suscripciones/${s.id}`, { ...s, modo: 'demo', fecha_fin_demo: '2020-01-01' });
                       await cargar();
                       refreshGlobal();
@@ -237,14 +284,22 @@ export const SaasGestionPage: React.FC = () => {
           </form>
           <div className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
             {clientes.map((c) => (
-              <div key={c.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs">
+              <div key={c.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs gap-2">
                 <div>
                   <div className="font-bold text-white">{c.nombre} {c.nombre_fiscal ? `(${c.nombre_fiscal})` : ''}</div>
-                  <div className="text-slate-400">NIF: {c.nif} · Tel: {c.telefono} · {c.email}</div>
+                  <div className="text-slate-400">NIF: {c.nif} · Tel: {c.telefono} · Límite restaurantes: <b>{c.limite_empresas || maxGlobal}</b></div>
                 </div>
-                <button onClick={async () => { await api.softDelete(`/saas/clientes/${c.id}`); cargar(); showToast('Cliente desactivado'); }} className="p-2 rounded-lg bg-red-950 text-red-400">
-                  <Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={async () => { await api.post(`/saas/clientes/${c.id}/toggle`, {}); cargar(); showToast('Estado cliente SaaS actualizado'); }}
+                    className={`px-2.5 py-1.5 rounded-lg font-bold ${c.habilitado === 0 ? 'bg-red-900/70 text-red-200' : 'bg-slate-800 text-emerald-300'}`}
+                  >
+                    {c.habilitado === 0 ? 'Deshabilitado' : 'Habilitado'}
+                  </button>
+                  <button onClick={async () => { await api.softDelete(`/saas/clientes/${c.id}`); cargar(); showToast('Cliente desactivado'); }} className="p-2 rounded-lg bg-red-950 text-red-400">
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             ))}
           </div>

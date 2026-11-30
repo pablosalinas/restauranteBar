@@ -7,7 +7,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { Empleado } from '../types';
-import { tieneAcceso } from '../utils/permisos';
+import { esGestorSaas, tieneAcceso } from '../utils/permisos';
 
 const NAV_ITEMS = [
   { key: 'resumen', to: '/', label: 'Resumen', icon: LayoutDashboard },
@@ -92,7 +92,7 @@ export const Layout: React.FC = () => {
               )}
             </NavLink>
           ))}
-          {empleado?.rol === 'superusuario' && (
+          {esGestorSaas(empleado) && (
             <NavLink
               to="/saas"
               className={({ isActive }) =>
@@ -178,7 +178,7 @@ export const Layout: React.FC = () => {
                 <span className="truncate">{item.label}</span>
               </NavLink>
             ))}
-            {empleado?.rol === 'superusuario' && (
+            {esGestorSaas(empleado) && (
               <NavLink
                 to="/saas"
                 onClick={() => setMobileMenu(false)}

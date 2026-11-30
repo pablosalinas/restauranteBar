@@ -332,7 +332,9 @@ try {
     // --- CLIENTES / PROVEEDORES / ACREEDORES / EMPLEADOS ---
     if ($path === '/clientes') {
         if ($method === 'GET') {
-            $rows = crud_list($pdo, 'clientes', 'nombre ASC');
+            $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (empresa_id = ? OR empresa_id IS NULL) ORDER BY es_temporal ASC, nombre ASC");
+            $stmt->execute([$empresaId]);
+            $rows = $stmt->fetchAll();
             foreach ($rows as &$r) { $r['pin_web'] = '••••'; unset($r['pin_hash']); }
             json_res($rows);
         }
@@ -340,11 +342,25 @@ try {
             $rawPin = trim((string)($body['pin_web'] ?? '1234')) ?: '1234';
             $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
             $body['pin_web'] = '***';
-            $id = upsert_entity($pdo, 'clientes', $body, ['pin_web', 'pin_hash', 'puntos']);
+            $body['empresa_id'] = $empresaId;
+            $id = upsert_entity($pdo, 'clientes', $body, ['empresa_id', 'es_temporal', 'mesa_nombre', 'comensales', 'pin_web', 'pin_hash', 'puntos']);
             $c = $pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch();
             $c['pin_web'] = '••••'; unset($c['pin_hash']);
             json_res($c, 201);
         }
+    }
+    if ($path === '/clientes/temporal' && $method === 'POST') {
+        $body['empresa_id'] = $empresaId;
+        $body['es_temporal'] = 1;
+        $body['pin_hash'] = password_hash('0000', PASSWORD_BCRYPT);
+        $body['pin_web'] = '***';
+        $id = upsert_entity($pdo, 'clientes', $body, ['empresa_id', 'es_temporal', 'mesa_nombre', 'comensales', 'pin_web', 'pin_hash', 'puntos']);
+        $c = $pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch();
+        $c['pin_web'] = '••••'; unset($c['pin_hash']);
+        json_res($c, 201);
+    }
+    if (preg_match('#^/clientes/(\d+)/baja$#', $path, $m) && $method === 'POST') {
+        soft_delete($pdo, 'clientes', (int)$m[1]);
     }
     if ($path === '/clientes/login' && $method === 'POST') {
         if (!verify_captcha($body)) json_res(['error' => 'Captcha incorrecto o caducado'], 400);
@@ -690,6 +706,61 @@ try {
         }
     }
 
+    if ($path === '/ventas/dividir' && $method === 'POST') {
+        $pdo->beginTransaction();
+        $now = date('Y-m-d H:i:s');
+        $comandaId = (int)($body['comanda_id'] ?? 0);
+        $cmdInfo = $comandaId ? $pdo->query("SELECT codigo, empleado_nombre, fecha_creacion, elemento_plano_id FROM comandas WHERE id = {$comandaId}")->fetch() : null;
+        $cmdCodigo = $cmdInfo['codigo'] ?? '';
+        $docsOut = [];
+
+        foreach ($body['partes'] ?? [] as $parte) {
+            $serieId = (int)$parte['serie_id'];
+            $numCompleto = next_serie_number($pdo, $serieId);
+            $base = 0; $totalIva = 0; $total = 0;
+            foreach ($parte['lineas'] as $l) {
+                $sub = (float)$l['cantidad'] * (float)$l['precio_unitario'] * (1 - ((float)($l['descuento_pct'] ?? 0) / 100));
+                $ivaPct = (float)($l['iva'] ?? 10);
+                $b = $sub / (1 + $ivaPct / 100);
+                $base += $b; $totalIva += ($sub - $b); $total += $sub;
+            }
+            $totalRound = round($total, 2);
+            $prevHash = (string)($pdo->query("SELECT verifactu_hash FROM documentos_venta WHERE activo = 1 ORDER BY id DESC LIMIT 1")->fetchColumn() ?: '');
+            $cifEmisor = (string)($pdo->query("SELECT valor FROM configuracion_empresa WHERE empresa_id = {$empresaId} AND clave = 'cif'")->fetchColumn() ?: 'B30123456');
+            $vfHash = strtoupper(hash('sha256', "{$cifEmisor}|{$numCompleto}|{$now}|{$parte['tipo']}|{$totalRound}|{$prevHash}"));
+            $vfQr = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=" . urlencode($cifEmisor) . "&numserie=" . urlencode($numCompleto) . "&fecha=" . urlencode(substr($now, 0, 10)) . "&importe=" . number_format($totalRound, 2, '.', '');
+
+            $stmt = $pdo->prepare("INSERT INTO documentos_venta (serie_id, numero_completo, tipo, comanda_id, comanda_codigo, es_resumen_servicio, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pendiente', ?, ?, ?)");
+            $stmt->execute([
+                $serieId, $numCompleto, $parte['tipo'] ?? 'FACTURA_VENTA', $comandaId ?: null, $cmdCodigo, !empty($parte['es_resumen_servicio']) ? 1 : 0,
+                $parte['cliente_id'] ?? null, $parte['cliente_nombre'] ?? 'Cliente Contado', $parte['cliente_nif'] ?? '',
+                $body['empleado_id'] ?? null, $body['empleado_nombre'] ?? '', $parte['metodo_pago'] ?? 'efectivo',
+                round($base, 2), round($totalIva, 2), $totalRound, $totalRound, $now,
+                $cmdInfo['empleado_nombre'] ?? ($body['empleado_nombre'] ?? ''), $cmdInfo['fecha_creacion'] ?? $now, $now,
+                $vfHash, $prevHash, $vfQr
+            ]);
+            $docId = (int)$pdo->lastInsertId();
+            $stmtL = $pdo->prepare("INSERT INTO documentos_venta_lineas (documento_id, articulo_id, descripcion, cantidad, precio_unitario, iva, descuento_pct, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+            foreach ($parte['lineas'] as $l) {
+                $sub = round((float)$l['cantidad'] * (float)$l['precio_unitario'] * (1 - ((float)($l['descuento_pct'] ?? 0) / 100)), 2);
+                $stmtL->execute([$docId, $l['articulo_id'] ?? null, $l['descripcion'], (float)$l['cantidad'], (float)$l['precio_unitario'], (float)($l['iva'] ?? 10), (float)($l['descuento_pct'] ?? 0), $sub]);
+            }
+            $doc = $pdo->query("SELECT * FROM documentos_venta WHERE id = {$docId}")->fetch();
+            $doc['lineas'] = $pdo->query("SELECT * FROM documentos_venta_lineas WHERE documento_id = {$docId}")->fetchAll();
+            $docsOut[] = $doc;
+        }
+
+        if ($comandaId) {
+            $pdo->prepare("UPDATE comandas SET estado = 'cobrada', fecha_actualizacion = ? WHERE id = ?")->execute([$now, $comandaId]);
+            $pdo->prepare("UPDATE comanda_lineas SET estado = 'servido', aviso_camarero = 0 WHERE comanda_id = ?")->execute([$comandaId]);
+            if (!empty($cmdInfo['elemento_plano_id'])) {
+                $pdo->prepare("UPDATE elementos_plano SET estado = 'libre', comensales_actuales = 0 WHERE id = ?")->execute([$cmdInfo['elemento_plano_id']]);
+            }
+        }
+        $pdo->commit();
+        json_res(['ok' => true, 'documentos' => $docsOut], 201);
+    }
+
     if (preg_match('#^/ventas/(\d+)/verifactu$#', $path, $m) && $method === 'POST') {
         $docId = (int)$m[1];
         $csv = 'AEAT-VF-' . strtoupper(substr(md5(uniqid((string)$docId, true)), 0, 12));
@@ -832,6 +903,39 @@ try {
         $id = (int)$m[1];
         if ($method === 'PUT') { upsert_entity($pdo, 'saas_clientes', $body, [], $id); json_res(['ok' => true]); }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'saas_clientes', $id);
+    }
+
+    if (preg_match('#^/saas/clientes/(\d+)/toggle$#', $path, $m) && $method === 'POST') {
+        $id = (int)$m[1];
+        $pdo->prepare("UPDATE saas_clientes SET habilitado = CASE WHEN habilitado = 1 THEN 0 ELSE 1 END WHERE id = ?")->execute([$id]);
+        json_res(['ok' => true]);
+    }
+    if (preg_match('#^/saas/suscripciones/(\d+)/toggle$#', $path, $m) && $method === 'POST') {
+        $id = (int)$m[1];
+        $pdo->prepare("UPDATE saas_suscripciones SET habilitado = CASE WHEN habilitado = 1 THEN 0 ELSE 1 END WHERE id = ?")->execute([$id]);
+        json_res(['ok' => true]);
+    }
+    if ($path === '/saas/crear-restaurante' && $method === 'POST') {
+        $cliId = (int)($body['saas_cliente_id'] ?? 0);
+        if (!$cliId) json_res(['error' => 'Cliente SaaS requerido'], 400);
+        $cli = $pdo->query("SELECT limite_empresas, habilitado FROM saas_clientes WHERE id = {$cliId} AND activo = 1")->fetch();
+        if (!$cli || (int)$cli['habilitado'] === 0) json_res(['error' => 'Cliente SaaS deshabilitado o no encontrado'], 403);
+        $globalMax = (int)($pdo->query("SELECT valor FROM configuracion WHERE clave = 'max_empresas_saas'")->fetchColumn() ?: 3);
+        $limit = (int)($cli['limite_empresas'] ?: $globalMax);
+        $actuales = (int)$pdo->query("SELECT COUNT(*) FROM saas_suscripciones WHERE saas_cliente_id = {$cliId} AND activo = 1")->fetchColumn();
+        if ($actuales >= $limit && $callerRole !== 'superusuario') {
+            json_res(['error' => "Límite alcanzado: máximo {$limit} restaurantes permitidos para este cliente SaaS."], 403);
+        }
+        $empId = upsert_entity($pdo, 'empresas', $body, ['cif']);
+        $dias = (int)($body['dias_prueba'] ?? 15);
+        $hoy = date('Y-m-d');
+        $finDemo = date('Y-m-d', strtotime("+{$dias} days"));
+        $tarifaId = $body['tarifa_id'] ?? null;
+        $precio = 0;
+        if ($tarifaId) $precio = (float)$pdo->query("SELECT precio_mensual FROM saas_tarifas WHERE id = " . (int)$tarifaId)->fetchColumn();
+        $pdo->prepare("INSERT INTO saas_suscripciones (saas_cliente_id, empresa_id, tarifa_id, modo, precio_mensual, periodicidad, dias_prueba, fecha_inicio_demo, fecha_fin_demo, fecha_proxima_renovacion, estado, habilitado) VALUES (?, ?, ?, 'demo', ?, 'mensual', ?, ?, ?, ?, 'activo', 1)")
+            ->execute([$cliId, $empId, $tarifaId, $precio, $dias, $hoy, $finDemo, date('Y-m-d', strtotime('+1 month'))]);
+        json_res(['ok' => true, 'empresa_id' => $empId], 201);
     }
 
     if ($path === '/saas/suscripciones') {

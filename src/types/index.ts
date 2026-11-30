@@ -1,4 +1,14 @@
-export type RolEmpleado = 'superusuario' | 'admin' | 'camarero' | 'cocinero' | 'barra' | 'cajero';
+export type RolEmpleado =
+  | 'superusuario'
+  | 'web_admin'
+  | 'web_usuario'
+  | 'saas_admin'
+  | 'saas_usuario'
+  | 'admin'
+  | 'camarero'
+  | 'cocinero'
+  | 'barra'
+  | 'cajero';
 export type DestinoPreparacion = 'cocina' | 'barra' | 'ninguno';
 export type TipoElementoPlano = 'mesa' | 'barra' | 'cocina' | 'zona';
 export type EstadoMesa = 'libre' | 'ocupada' | 'cuenta' | 'reservada';
@@ -55,6 +65,7 @@ export interface Configuracion {
   timeout_cocinero?: number;
   timeout_barra?: number;
   timeout_cajero?: number;
+  max_empresas_saas?: number;
 }
 
 export interface SerieDocumento {
@@ -140,6 +151,10 @@ export interface Empresa extends DatosFiscalesContacto {
 
 export interface Cliente extends DatosFiscalesContacto {
   id: number;
+  empresa_id?: number;
+  es_temporal?: number;
+  mesa_nombre?: string;
+  comensales?: number;
   pin_web: string;
   puntos: number;
   activo: number;
@@ -161,6 +176,8 @@ export interface Empleado extends DatosFiscalesContacto {
   id: number;
   rol: RolEmpleado;
   perfil_id?: number | null;
+  empresas_ids?: number[];
+  saas_cliente_id?: number | null;
   permisos?: Record<string, PermisoNodo>;
   pin: string;
   activo: number;
@@ -237,6 +254,8 @@ export interface DocumentoVenta {
   camarero_inicial?: string;
   fecha_inicio_comanda?: string;
   fecha_fin_comanda?: string;
+  comanda_codigo?: string;
+  es_resumen_servicio?: number;
   verifactu_estado?: 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'no_aplica';
   verifactu_hash?: string;
   verifactu_hash_anterior?: string;
@@ -337,6 +356,9 @@ export interface SaasTarifa {
 
 export interface SaasCliente extends DatosFiscalesContacto {
   id: number;
+  limite_empresas?: number;
+  habilitado?: number;
+  rol_saas?: 'saas_admin' | 'saas_usuario';
   activo: number;
 }
 

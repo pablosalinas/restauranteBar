@@ -7,9 +7,10 @@ import { useApp } from '../context/AppContext';
 export const CartaWebPage: React.FC = () => {
   const { showToast, refreshGlobal } = useApp();
   const [cliente, setCliente] = useState<Cliente | null>(null);
-  const [modoRegistro, setModoRegistro] = useState(false);
+  const [modoAcceso, setModoAcceso] = useState<'login' | 'registro' | 'temporal'>('login');
   const [loginForm, setLoginForm] = useState({ identificador: '', pin: '' });
-  const [regForm, setRegForm] = useState({ nombre: '', telefono: '', email: '', nif: '', pin_web: '1234' });
+  const [regForm, setRegForm] = useState({ nombre: '', nombre_fiscal: '', nif: '', direccion: '', codigo_postal: '', poblacion: '', telefono: '', email: '', pin_web: '' });
+  const [tempForm, setTempForm] = useState({ nombre: '', mesa_nombre: '', comensales: 2, telefono: '', email: '' });
   const [captcha, setCaptcha] = useState<{ a: number; b: number; ts: number; token: string } | null>(null);
   const [captchaResp, setCaptchaResp] = useState('');
 
@@ -72,7 +73,20 @@ export const CartaWebPage: React.FC = () => {
     try {
       const c = await api.post<Cliente>('/clientes', regForm);
       setCliente(c);
-      showToast(`Cuenta creada. ¡Bienvenido/a, ${c.nombre}!`);
+      showToast(`Cuenta permanente creada. ¡Bienvenido/a, ${c.nombre}!`);
+    } catch (err: any) {
+      showToast(err.message, 'err');
+    }
+  };
+
+  const handleTemporal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const c = await api.post<Cliente>('/clientes/temporal', tempForm);
+      setCliente(c);
+      const m = mesas.find((x) => x.nombre.toLowerCase() === tempForm.mesa_nombre.toLowerCase());
+      if (m) setMesaId(m.id);
+      showToast(`Acceso temporal activado para ${c.nombre}`);
     } catch (err: any) {
       showToast(err.message, 'err');
     }
@@ -137,16 +151,19 @@ export const CartaWebPage: React.FC = () => {
             <p className="text-xs text-slate-400">Identifícate para realizar tu comanda desde tu mesa o para recoger</p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => setModoRegistro(false)} className={`py-2.5 rounded-xl text-xs font-bold ${!modoRegistro ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+          <div className="grid grid-cols-3 gap-1.5">
+            <button onClick={() => setModoAcceso('login')} className={`py-2.5 rounded-xl text-[11px] font-bold ${modoAcceso === 'login' ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
               Ya soy cliente
             </button>
-            <button onClick={() => setModoRegistro(true)} className={`py-2.5 rounded-xl text-xs font-bold ${modoRegistro ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
-              Registrarme
+            <button onClick={() => setModoAcceso('registro')} className={`py-2.5 rounded-xl text-[11px] font-bold ${modoAcceso === 'registro' ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+              Alta Permanente
+            </button>
+            <button onClick={() => setModoAcceso('temporal')} className={`py-2.5 rounded-xl text-[11px] font-bold ${modoAcceso === 'temporal' ? 'bg-orange-600 text-white' : 'bg-slate-950 text-slate-400'}`}>
+              Esporádico
             </button>
           </div>
 
-          {!modoRegistro ? (
+          {modoAcceso === 'login' && (
             <form onSubmit={handleLogin} className="space-y-3">
               <div>
                 <label className="text-xs text-slate-400">Teléfono, Email o NIF</label>
@@ -167,14 +184,40 @@ export const CartaWebPage: React.FC = () => {
                 Acceder a la Carta
               </button>
             </form>
-          ) : (
-            <form onSubmit={handleRegistro} className="space-y-3">
-              <input required placeholder="Nombre completo" value={regForm.nombre} onChange={(e) => setRegForm({ ...regForm, nombre: e.target.value })} className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
-              <input required placeholder="Teléfono móvil" value={regForm.telefono} onChange={(e) => setRegForm({ ...regForm, telefono: e.target.value })} className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
-              <input placeholder="Email" value={regForm.email} onChange={(e) => setRegForm({ ...regForm, email: e.target.value })} className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
-              <input required placeholder="PIN de acceso (4 dígitos)" value={regForm.pin_web} onChange={(e) => setRegForm({ ...regForm, pin_web: e.target.value })} className="w-full px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
-              <button type="submit" className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2">
-                <UserPlus className="w-4 h-4" /> Crear Cuenta y Pedir
+          )}
+
+          {modoAcceso === 'registro' && (
+            <form onSubmit={handleRegistro} className="space-y-2.5">
+              <input required placeholder="Nombre completo *" value={regForm.nombre} onChange={(e) => setRegForm({ ...regForm, nombre: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <input placeholder="Razón social / Datos fiscales" value={regForm.nombre_fiscal} onChange={(e) => setRegForm({ ...regForm, nombre_fiscal: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <div className="grid grid-cols-2 gap-2">
+                <input required placeholder="NIF / CIF *" value={regForm.nif} onChange={(e) => setRegForm({ ...regForm, nif: e.target.value })} className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+                <input required placeholder="Teléfono *" value={regForm.telefono} onChange={(e) => setRegForm({ ...regForm, telefono: e.target.value })} className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              </div>
+              <input required type="email" placeholder="Email *" value={regForm.email} onChange={(e) => setRegForm({ ...regForm, email: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <input placeholder="Dirección, CP y Población" value={regForm.direccion} onChange={(e) => setRegForm({ ...regForm, direccion: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <input required type="password" placeholder="PIN de acceso (4 dígitos) *" value={regForm.pin_web} onChange={(e) => setRegForm({ ...regForm, pin_web: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <button type="submit" className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm flex items-center justify-center gap-2">
+                <UserPlus className="w-4 h-4" /> Crear Cuenta Permanente
+              </button>
+            </form>
+          )}
+
+          {modoAcceso === 'temporal' && (
+            <form onSubmit={handleTemporal} className="space-y-2.5">
+              <p className="text-[11px] text-slate-400">Para realizar comandas esporádicas sin registro permanente:</p>
+              <input required placeholder="Tu nombre *" value={tempForm.nombre} onChange={(e) => setTempForm({ ...tempForm, nombre: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <div className="grid grid-cols-2 gap-2">
+                <select value={tempForm.mesa_nombre} onChange={(e) => setTempForm({ ...tempForm, mesa_nombre: e.target.value })} className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white">
+                  <option value="">Recoger / Barra</option>
+                  {mesas.map((m) => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}
+                </select>
+                <input type="number" min={1} placeholder="Comensales" value={tempForm.comensales} onChange={(e) => setTempForm({ ...tempForm, comensales: Number(e.target.value) })} className="px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              </div>
+              <input required placeholder="Teléfono *" value={tempForm.telefono} onChange={(e) => setTempForm({ ...tempForm, telefono: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <input type="email" placeholder="Email" value={tempForm.email} onChange={(e) => setTempForm({ ...tempForm, email: e.target.value })} className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
+              <button type="submit" className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm">
+                Continuar a la Carta
               </button>
             </form>
           )}
@@ -243,6 +286,18 @@ export const CartaWebPage: React.FC = () => {
           <button onClick={() => setCliente(null)} className="p-2.5 rounded-xl bg-slate-800 text-slate-300 hover:text-white" title="Cerrar sesión">
             <LogOut className="w-4 h-4" />
           </button>
+          {!cliente.es_temporal && (
+            <button
+              onClick={async () => {
+                await api.post(`/clientes/${cliente.id}/baja`, {});
+                setCliente(null);
+                showToast('Baja tramitada correctamente');
+              }}
+              className="px-2.5 py-2 rounded-xl bg-red-950/70 text-red-300 text-[11px] font-semibold"
+            >
+              Solicitar Baja
+            </button>
+          )}
         </div>
       </div>
 
