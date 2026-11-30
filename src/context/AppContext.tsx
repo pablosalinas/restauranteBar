@@ -32,6 +32,11 @@ const AppContext = createContext<AppContextType | null>(null);
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [empleado, setEmpleadoState] = useState<Empleado | null>(() => {
     try {
+      if (localStorage.getItem('rb_session_ver') !== '2') {
+        localStorage.removeItem('rb_empleado');
+        localStorage.removeItem('rb_last_activity');
+        return null;
+      }
       const saved = localStorage.getItem('rb_empleado');
       const lastAct = Number(localStorage.getItem('rb_last_activity') || '0');
       if (!saved || !lastAct) return null;
@@ -70,9 +75,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (e) {
       const now = Date.now();
       lastActivityRef.current = now;
+      localStorage.setItem('rb_session_ver', '2');
       localStorage.setItem('rb_empleado', JSON.stringify(e));
       localStorage.setItem('rb_last_activity', String(now));
     } else {
+      localStorage.removeItem('rb_session_ver');
       localStorage.removeItem('rb_empleado');
       localStorage.removeItem('rb_last_activity');
       setSegundosRestantes(null);
