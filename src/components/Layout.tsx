@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard, Map, ShoppingCart, ClipboardList, Flame, Wine,
-  Package, FileText, Users, BookOpen, Globe, Bell, UserCheck, Menu, X, LogOut, Clock
+  Package, FileText, Users, BookOpen, Globe, Bell, UserCheck, Menu, X, LogOut, Clock, ExternalLink
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
@@ -107,6 +107,15 @@ export const Layout: React.FC = () => {
               <span className="truncate">Gestión Comercial SaaS</span>
             </NavLink>
           )}
+          <a
+            href="https://www.moratalla-murcia.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-orange-400 hover:bg-slate-800 transition-colors"
+          >
+            <ExternalLink className="w-4 h-4 shrink-0" />
+            <span className="truncate">moratalla-murcia.com</span>
+          </a>
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-2">
@@ -192,6 +201,15 @@ export const Layout: React.FC = () => {
                 <span className="truncate">Gestión Comercial SaaS</span>
               </NavLink>
             )}
+            <a
+              href="https://www.moratalla-murcia.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2.5 p-3 rounded-xl text-sm font-medium border col-span-2 bg-slate-900 border-slate-800 text-orange-400"
+            >
+              <ExternalLink className="w-4 h-4 shrink-0" />
+              <span className="truncate">Ir a www.moratalla-murcia.com</span>
+            </a>
           </div>
         </div>
       )}

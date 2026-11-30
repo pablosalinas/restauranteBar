@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, LogOut, Minus, Plus, RefreshCw, Search, Send, ShoppingBag, UserPlus, X } from 'lucide-react';
+import { ExternalLink, Globe, LogOut, Minus, Plus, RefreshCw, Search, Send, ShoppingBag, UserPlus, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Articulo, Cliente, ElementoPlano, Familia } from '../types';
 import { useApp } from '../context/AppContext';
@@ -221,6 +221,17 @@ export const CartaWebPage: React.FC = () => {
               </button>
             </form>
           )}
+
+          <div className="pt-3 border-t border-slate-800 text-center">
+            <a
+              href="https://www.moratalla-murcia.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-400 hover:text-orange-300"
+            >
+              <ExternalLink className="w-3.5 h-3.5" /> Ir a www.moratalla-murcia.com
+            </a>
+          </div>
         </div>
       </div>
     );

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
+import { ExternalLink, Lock, RefreshCw, ShieldCheck, User } from 'lucide-react';
 import { api } from '../services/api';
 import { Empleado } from '../types';
 import { useApp } from '../context/AppContext';
@@ -151,6 +151,17 @@ export const LoginScreen: React.FC<{ onClienteWeb?: () => void }> = ({ onCliente
             Acceso Clientes — Carta Digital y Pedidos Web
           </button>
         )}
+
+        <div className="pt-2 border-t border-slate-800 text-center">
+          <a
+            href="https://www.moratalla-murcia.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-400 hover:text-orange-300"
+          >
+            <ExternalLink className="w-3.5 h-3.5" /> Ir a www.moratalla-murcia.com
+          </a>
+        </div>
       </div>
     </div>
   );
