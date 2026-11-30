@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Globe, LogOut, Minus, Plus, Search, Send, ShoppingBag, UserPlus, X } from 'lucide-react';
+import { Globe, LogOut, Minus, Plus, RefreshCw, Search, Send, ShoppingBag, UserPlus, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Articulo, Cliente, ElementoPlano, Familia } from '../types';
 import { useApp } from '../context/AppContext';
@@ -10,6 +10,15 @@ export const CartaWebPage: React.FC = () => {
   const [modoRegistro, setModoRegistro] = useState(false);
   const [loginForm, setLoginForm] = useState({ identificador: '611223344', pin: '1234' });
   const [regForm, setRegForm] = useState({ nombre: '', telefono: '', email: '', nif: '', pin_web: '1234' });
+  const [captcha, setCaptcha] = useState<{ a: number; b: number; ts: number; token: string } | null>(null);
+  const [captchaResp, setCaptchaResp] = useState('');
+
+  const cargarCaptcha = () => {
+    api.get<{ a: number; b: number; ts: number; token: string }>('/auth/captcha').then((c) => {
+      setCaptcha(c);
+      setCaptchaResp('');
+    }).catch(() => {});
+  };
 
   const [familias, setFamilias] = useState<Familia[]>([]);
   const [articulos, setArticulos] = useState<Articulo[]>([]);
@@ -22,6 +31,7 @@ export const CartaWebPage: React.FC = () => {
   const [drawerMobile, setDrawerMobile] = useState(false);
 
   useEffect(() => {
+    cargarCaptcha();
     Promise.all([
       api.get<Familia[]>('/familias'),
       api.get<Articulo[]>('/articulos'),
@@ -35,12 +45,25 @@ export const CartaWebPage: React.FC = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!captcha || Number(captchaResp) !== captcha.a + captcha.b) {
+      showToast('Captcha incorrecto', 'err');
+      cargarCaptcha();
+      return;
+    }
     try {
-      const c = await api.post<Cliente>('/clientes/login', loginForm);
+      const c = await api.post<Cliente>('/clientes/login', {
+        ...loginForm,
+        captcha_a: captcha.a,
+        captcha_b: captcha.b,
+        captcha_ts: captcha.ts,
+        captcha_token: captcha.token,
+        captcha_respuesta: captchaResp,
+      });
       setCliente(c);
       showToast(`Bienvenido/a, ${c.nombre}`);
     } catch (err: any) {
       showToast(err.message, 'err');
+      cargarCaptcha();
     }
   };
 
@@ -132,6 +155,13 @@ export const CartaWebPage: React.FC = () => {
               <div>
                 <label className="text-xs text-slate-400">PIN Web (Demo: 1234)</label>
                 <input required type="password" inputMode="numeric" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} className="w-full mt-1 px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+              </div>
+              <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+                <span className="font-mono font-bold text-orange-400 text-sm px-2">
+                  {captcha ? `${captcha.a} + ${captcha.b} =` : '...'}
+                </span>
+                <input required type="number" inputMode="numeric" value={captchaResp} onChange={(e) => setCaptchaResp(e.target.value)} placeholder="Suma" className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-700 text-sm text-white" />
+                <button type="button" onClick={cargarCaptcha} className="p-2 text-slate-400 hover:text-white"><RefreshCw className="w-4 h-4" /></button>
               </div>
               <button type="submit" className="w-full py-3.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm">
                 Acceder a la Carta

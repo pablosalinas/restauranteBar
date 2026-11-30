@@ -74,11 +74,38 @@ function upsert_entity(PDO $pdo, string $table, array $body, array $extraCols = 
     return $id;
 }
 
+function captcha_secret(): string {
+    return 'rb_moratalla_captcha_2026_key';
+}
+
+function make_captcha(): array {
+    $a = random_int(1, 9);
+    $b = random_int(1, 9);
+    $ts = time();
+    $sig = hash_hmac('sha256', "{$a}+{$b}|{$ts}", captcha_secret());
+    return ['a' => $a, 'b' => $b, 'ts' => $ts, 'token' => $sig];
+}
+
+function verify_captcha(array $body): bool {
+    $a = (int)($body['captcha_a'] ?? -1);
+    $b = (int)($body['captcha_b'] ?? -1);
+    $ts = (int)($body['captcha_ts'] ?? 0);
+    $ans = trim((string)($body['captcha_respuesta'] ?? ''));
+    $tok = (string)($body['captcha_token'] ?? '');
+    if ($a < 1 || $a > 9 || $b < 1 || $b > 9 || $ans === '' || (time() - $ts) > 600) return false;
+    $expectedTok = hash_hmac('sha256', "{$a}+{$b}|{$ts}", captcha_secret());
+    return hash_equals($expectedTok, $tok) && ((int)$ans === ($a + $b));
+}
+
 try {
     $pdo = get_db();
 
     if ($path === '/health') {
         json_res(['ok' => true, 'engine' => 'php-sqlite', 'time' => date('c')]);
+    }
+
+    if ($path === '/auth/captcha' && $method === 'GET') {
+        json_res(make_captcha());
     }
 
     // --- EMPRESAS ---
@@ -261,24 +288,50 @@ try {
 
     // --- CLIENTES / PROVEEDORES / ACREEDORES / EMPLEADOS ---
     if ($path === '/clientes') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'clientes', 'nombre ASC'));
+        if ($method === 'GET') {
+            $rows = crud_list($pdo, 'clientes', 'nombre ASC');
+            foreach ($rows as &$r) { $r['pin_web'] = '••••'; unset($r['pin_hash']); }
+            json_res($rows);
+        }
         if ($method === 'POST') {
-            $id = upsert_entity($pdo, 'clientes', $body, ['pin_web', 'puntos']);
-            json_res($pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch(), 201);
+            $rawPin = trim((string)($body['pin_web'] ?? '1234')) ?: '1234';
+            $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+            $body['pin_web'] = '***';
+            $id = upsert_entity($pdo, 'clientes', $body, ['pin_web', 'pin_hash', 'puntos']);
+            $c = $pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch();
+            $c['pin_web'] = '••••'; unset($c['pin_hash']);
+            json_res($c, 201);
         }
     }
     if ($path === '/clientes/login' && $method === 'POST') {
+        if (!verify_captcha($body)) json_res(['error' => 'Captcha incorrecto o caducado'], 400);
         $ident = trim($body['identificador'] ?? '');
         $pin = trim($body['pin'] ?? '');
-        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (telefono = ? OR movil = ? OR email = ? OR nif = ?) AND pin_web = ? LIMIT 1");
-        $stmt->execute([$ident, $ident, $ident, $ident, $pin]);
-        $c = $stmt->fetch();
+        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (telefono = ? OR movil = ? OR email = ? OR nif = ?)");
+        $stmt->execute([$ident, $ident, $ident, $ident]);
+        $c = null;
+        foreach ($stmt->fetchAll() as $cand) {
+            if ((!empty($cand['pin_hash']) && password_verify($pin, $cand['pin_hash'])) || ($cand['pin_web'] !== '***' && $cand['pin_web'] === $pin)) {
+                $c = $cand; break;
+            }
+        }
         if (!$c) json_res(['error' => 'Cliente no encontrado o PIN incorrecto'], 401);
+        $c['pin_web'] = '••••'; unset($c['pin_hash']);
         json_res($c);
     }
     if (preg_match('#^/clientes/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') { upsert_entity($pdo, 'clientes', $body, ['pin_web', 'puntos'], $id); json_res(['ok' => true]); }
+        if ($method === 'PUT') {
+            $rawPin = trim((string)($body['pin_web'] ?? ''));
+            $extra = ['puntos'];
+            if ($rawPin !== '' && $rawPin !== '***' && $rawPin !== '••••') {
+                $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+                $body['pin_web'] = '***';
+                $extra[] = 'pin_hash'; $extra[] = 'pin_web';
+            }
+            upsert_entity($pdo, 'clientes', $body, $extra, $id);
+            json_res(['ok' => true]);
+        }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'clientes', $id);
     }
 
@@ -325,32 +378,59 @@ try {
     }
 
     if ($path === '/empleados') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'empleados', 'nombre ASC'));
-        if ($method === 'POST') { $id = upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin']); json_res(['id' => $id], 201); }
+        if ($method === 'GET') {
+            $rows = crud_list($pdo, 'empleados', 'nombre ASC');
+            foreach ($rows as &$r) { $r['pin'] = '••••'; unset($r['pin_hash']); }
+            json_res($rows);
+        }
+        if ($method === 'POST') {
+            $rawPin = trim((string)($body['pin'] ?? '0000')) ?: '0000';
+            $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+            $body['pin'] = '***';
+            $id = upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin', 'pin_hash']);
+            json_res(['id' => $id], 201);
+        }
     }
     if ($path === '/empleados/login' && $method === 'POST') {
+        if (!verify_captcha($body)) json_res(['error' => 'Captcha incorrecto o caducado'], 400);
         $pin = trim($body['pin'] ?? '');
         $ident = trim($body['identificador'] ?? '');
         if ($ident !== '') {
-            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ? OR movil = ?) AND pin = ? LIMIT 1");
-            $stmt->execute([$ident, $ident, $ident, $ident, $pin]);
+            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ? OR movil = ?)");
+            $stmt->execute([$ident, $ident, $ident, $ident]);
+            $cands = $stmt->fetchAll();
         } else {
-            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND pin = ? LIMIT 1");
-            $stmt->execute([$pin]);
+            $cands = $pdo->query("SELECT * FROM empleados WHERE activo = 1")->fetchAll();
         }
-        $e = $stmt->fetch();
-        if (!$e) json_res(['error' => 'Credenciales o PIN incorrectos'], 401);
+        $e = null;
+        foreach ($cands as $cand) {
+            if ((!empty($cand['pin_hash']) && password_verify($pin, $cand['pin_hash'])) || ($cand['pin'] !== '***' && $cand['pin'] === $pin)) {
+                $e = $cand; break;
+            }
+        }
+        if (!$e) json_res(['error' => 'Credenciales o contraseña/PIN incorrectos'], 401);
         if (!empty($e['perfil_id'])) {
             $p = $pdo->prepare("SELECT permisos_json FROM perfiles WHERE id = ? AND activo = 1");
             $p->execute([$e['perfil_id']]);
             $pj = $p->fetchColumn();
             if ($pj) $e['permisos'] = json_decode($pj, true);
         }
+        $e['pin'] = '••••'; unset($e['pin_hash']);
         json_res($e);
     }
     if (preg_match('#^/empleados/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') { upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin'], $id); json_res(['ok' => true]); }
+        if ($method === 'PUT') {
+            $rawPin = trim((string)($body['pin'] ?? ''));
+            $extra = ['rol', 'perfil_id'];
+            if ($rawPin !== '' && $rawPin !== '***' && $rawPin !== '••••') {
+                $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+                $body['pin'] = '***';
+                $extra[] = 'pin'; $extra[] = 'pin_hash';
+            }
+            upsert_entity($pdo, 'empleados', $body, $extra, $id);
+            json_res(['ok' => true]);
+        }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empleados', $id);
     }
 

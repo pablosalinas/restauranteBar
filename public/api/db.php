@@ -350,7 +350,8 @@ function init_schema(PDO $pdo): void {
     foreach (['empresas', 'clientes', 'proveedores', 'acreedores', 'empleados'] as $tbl) {
         ensure_columns($pdo, $tbl, $fiscalCols);
     }
-    ensure_columns($pdo, 'empleados', ['perfil_id' => 'INTEGER']);
+    ensure_columns($pdo, 'empleados', ['perfil_id' => 'INTEGER', 'pin_hash' => "TEXT NOT NULL DEFAULT ''"]);
+    ensure_columns($pdo, 'clientes', ['pin_hash' => "TEXT NOT NULL DEFAULT ''"]);
     ensure_columns($pdo, 'documentos_venta', [
         'camarero_inicial' => "TEXT NOT NULL DEFAULT ''",
         'fecha_inicio_comanda' => "TEXT NOT NULL DEFAULT ''",
@@ -386,8 +387,21 @@ function init_schema(PDO $pdo): void {
             ->execute(['Administrador Total', 'Acceso completo a gestión y configuración', $full]);
     }
     if ((int)$pdo->query("SELECT COUNT(*) FROM empleados WHERE activo = 1 AND rol = 'superusuario'")->fetchColumn() === 0) {
-        $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono, email) VALUES (?, 'superusuario', 1, '9999', '600000000', 'dueno@moratalla-murcia.com')")
-            ->execute(['Dueño (Superusuario)']);
+        $hashSuper = password_hash('9999', PASSWORD_BCRYPT);
+        $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, pin_hash, telefono, email) VALUES (?, 'superusuario', 1, '***', ?, '600000000', 'dueno@moratalla-murcia.com')")
+            ->execute(['Dueño (Superusuario)', $hashSuper]);
+    }
+
+    // Encriptar contraseñas/PINs existentes que aún estuvieran en texto plano
+    foreach ($pdo->query("SELECT id, pin, pin_hash FROM empleados WHERE pin_hash = '' OR pin_hash IS NULL")->fetchAll() as $emp) {
+        $raw = ($emp['pin'] !== '' && $emp['pin'] !== '***') ? $emp['pin'] : '0000';
+        $h = password_hash($raw, PASSWORD_BCRYPT);
+        $pdo->prepare("UPDATE empleados SET pin_hash = ?, pin = '***' WHERE id = ?")->execute([$h, $emp['id']]);
+    }
+    foreach ($pdo->query("SELECT id, pin_web, pin_hash FROM clientes WHERE pin_hash = '' OR pin_hash IS NULL")->fetchAll() as $cli) {
+        $raw = ($cli['pin_web'] !== '' && $cli['pin_web'] !== '***') ? $cli['pin_web'] : '1234';
+        $h = password_hash($raw, PASSWORD_BCRYPT);
+        $pdo->prepare("UPDATE clientes SET pin_hash = ?, pin_web = '***' WHERE id = ?")->execute([$h, $cli['id']]);
     }
 }
 

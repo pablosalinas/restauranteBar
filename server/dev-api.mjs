@@ -196,6 +196,39 @@ function nowStr() {
   return d.toISOString().slice(0, 19).replace('T', ' ');
 }
 
+function hashSecret(val) {
+  const salt = crypto.randomBytes(8).toString('hex');
+  const derived = crypto.scryptSync(String(val), salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifySecret(val, stored) {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, key] = stored.split(':');
+  const derived = crypto.scryptSync(String(val), salt, 32).toString('hex');
+  return crypto.timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(derived, 'hex'));
+}
+
+const CAPTCHA_SECRET = 'rb_moratalla_captcha_2026_key';
+function makeCaptcha() {
+  const a = Math.floor(Math.random() * 9) + 1;
+  const b = Math.floor(Math.random() * 9) + 1;
+  const ts = Math.floor(Date.now() / 1000);
+  const token = crypto.createHmac('sha256', CAPTCHA_SECRET).update(`${a}+${b}|${ts}`).digest('hex');
+  return { a, b, ts, token };
+}
+
+function verifyCaptcha(body) {
+  const a = Number(body.captcha_a);
+  const b = Number(body.captcha_b);
+  const ts = Number(body.captcha_ts);
+  const ans = String(body.captcha_respuesta ?? '').trim();
+  const tok = String(body.captcha_token || '');
+  if (!(a >= 1 && a <= 9 && b >= 1 && b <= 9) || ans === '' || Math.floor(Date.now() / 1000) - ts > 600) return false;
+  const expected = crypto.createHmac('sha256', CAPTCHA_SECRET).update(`${a}+${b}|${ts}`).digest('hex');
+  return tok === expected && Number(ans) === a + b;
+}
+
 function readBody(req) {
   return new Promise((resolve) => {
     let raw = '';
@@ -230,6 +263,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
     if (route === '/health') return send({ ok: true, engine: 'node-dev', time: new Date().toISOString() });
+    if (route === '/auth/captcha' && method === 'GET') return send(makeCaptcha());
 
     if (route === '/empresas') {
       if (method === 'GET') return send(db.empresas.filter((x) => x.activo === 1));
@@ -297,9 +331,18 @@ const server = http.createServer(async (req, res) => {
     // Generic simple CRUD helper
     const simpleCrud = (key, routeBase) => {
       if (route === routeBase) {
-        if (method === 'GET') return send(db[key].filter((x) => x.activo === 1));
+        if (method === 'GET') {
+          const list = db[key].filter((x) => x.activo === 1).map((x) => {
+            if (key === 'empleados') { const { pin_hash, ...rest } = x; return { ...rest, pin: '••••' }; }
+            if (key === 'clientes') { const { pin_hash, ...rest } = x; return { ...rest, pin_web: '••••' }; }
+            return x;
+          });
+          return send(list);
+        }
         if (method === 'POST') {
           const item = { id: nextId(db[key]), ...body, activo: 1 };
+          if (key === 'empleados') { item.pin_hash = hashSecret(item.pin || '0000'); item.pin = '***'; }
+          if (key === 'clientes') { item.pin_hash = hashSecret(item.pin_web || '1234'); item.pin_web = '***'; }
           if (key === 'series_documentos' && item.predeterminada) {
             db[key].forEach((s) => { if (s.tipo === item.tipo) s.predeterminada = 0; });
           }
@@ -317,7 +360,18 @@ const server = http.createServer(async (req, res) => {
           if (key === 'series_documentos' && body.predeterminada) {
             db[key].forEach((s) => { if (s.tipo === body.tipo) s.predeterminada = 0; });
           }
-          db[key][idx] = { ...db[key][idx], ...body, id };
+          const updated = { ...db[key][idx], ...body, id };
+          if (key === 'empleados') {
+            if (body.pin && body.pin !== '***' && body.pin !== '••••') updated.pin_hash = hashSecret(body.pin);
+            else updated.pin_hash = db[key][idx].pin_hash;
+            updated.pin = '***';
+          }
+          if (key === 'clientes') {
+            if (body.pin_web && body.pin_web !== '***' && body.pin_web !== '••••') updated.pin_hash = hashSecret(body.pin_web);
+            else updated.pin_hash = db[key][idx].pin_hash;
+            updated.pin_web = '***';
+          }
+          db[key][idx] = updated;
           saveDB(db);
           return send({ ok: true });
         }
@@ -331,24 +385,37 @@ const server = http.createServer(async (req, res) => {
     };
 
     if (route === '/clientes/login' && method === 'POST') {
-      const c = db.clientes.find((x) => x.activo === 1 && (x.telefono === body.identificador || x.email === body.identificador || x.nif === body.identificador) && x.pin_web === body.pin);
-      return c ? send(c) : send({ error: 'Cliente no encontrado o PIN incorrecto' }, 401);
+      if (!verifyCaptcha(body)) return send({ error: 'Captcha incorrecto o caducado' }, 400);
+      const c = db.clientes.find((x) => {
+        if (x.activo !== 1) return false;
+        const matchIdent = x.telefono === body.identificador || x.movil === body.identificador || x.email === body.identificador || x.nif === body.identificador;
+        if (!matchIdent) return false;
+        return x.pin_hash ? verifySecret(body.pin, x.pin_hash) : x.pin_web === body.pin;
+      });
+      if (!c) return send({ error: 'Cliente no encontrado o PIN incorrecto' }, 401);
+      const { pin_hash, ...safeC } = c;
+      return send({ ...safeC, pin_web: '••••' });
     }
     if (route === '/empleados/login' && method === 'POST') {
+      if (!verifyCaptcha(body)) return send({ error: 'Captcha incorrecto o caducado' }, 400);
       const ident = String(body.identificador || '').trim().toLowerCase();
       const pin = String(body.pin || '').trim();
       const e = db.empleados.find((x) => {
-        if (x.activo !== 1 || x.pin !== pin) return false;
+        if (x.activo !== 1) return false;
+        const pinOk = x.pin_hash ? verifySecret(pin, x.pin_hash) : x.pin === pin;
+        if (!pinOk) return false;
         if (!ident) return true;
         return (
           (x.nombre || '').toLowerCase() === ident ||
           (x.email || '').toLowerCase() === ident ||
-          (x.telefono || '') === ident
+          (x.telefono || '') === ident ||
+          (x.movil || '') === ident
         );
       });
-      if (!e) return send({ error: 'Credenciales o PIN incorrectos' }, 401);
+      if (!e) return send({ error: 'Credenciales o contraseña/PIN incorrectos' }, 401);
       const perfil = (db.perfiles || []).find((p) => p.id === Number(e.perfil_id) && p.activo === 1);
-      return send({ ...e, permisos: perfil?.permisos });
+      const { pin_hash, ...safeE } = e;
+      return send({ ...safeE, pin: '••••', permisos: perfil?.permisos });
     }
 
     if (route === '/articulos' && method === 'GET') {

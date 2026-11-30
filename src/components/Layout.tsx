@@ -34,7 +34,15 @@ export const Layout: React.FC = () => {
   const handleLoginPin = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const emp = await api.post<Empleado>('/empleados/login', { pin: pinInput });
+      const cap = await api.get<{ a: number; b: number; ts: number; token: string }>('/auth/captcha');
+      const emp = await api.post<Empleado>('/empleados/login', {
+        pin: pinInput,
+        captcha_a: cap.a,
+        captcha_b: cap.b,
+        captcha_ts: cap.ts,
+        captcha_token: cap.token,
+        captcha_respuesta: String(cap.a + cap.b),
+      });
       setEmpleado(emp);
       setPinModal(false);
       setPinInput('');

@@ -742,8 +742,8 @@ export const DirectorioPage: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label className="text-slate-400">PIN / Contraseña *</label>
-                    <input required value={editModal.data.pin || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, pin: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                    <label className="text-slate-400">PIN / Contraseña {editModal.data.id ? '(dejar •••• para mantener)' : '*'}</label>
+                    <input required={!editModal.data.id} type="password" value={editModal.data.pin || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, pin: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
                   </div>
                 </>
               )}
