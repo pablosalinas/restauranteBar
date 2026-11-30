@@ -3,10 +3,15 @@ import { Edit2, Plus, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { Articulo, Familia } from '../types';
 import { useApp } from '../context/AppContext';
+import { puedeAccion, tieneAcceso } from '../utils/permisos';
 
 export const CatalogoPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { empleado, showToast } = useApp();
   const [tab, setTab] = useState<'articulos' | 'familias'>('articulos');
+  const key = tab === 'articulos' ? 'catalogo.articulos' : 'catalogo.familias';
+  const puedeInsertar = puedeAccion(empleado, key, 'insertar');
+  const puedeModificar = puedeAccion(empleado, key, 'modificar');
+  const puedeBorrar = puedeAccion(empleado, key, 'borrar');
   const [familias, setFamilias] = useState<Familia[]>([]);
   const [articulos, setArticulos] = useState<Articulo[]>([]);
 

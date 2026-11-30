@@ -95,12 +95,52 @@ function initialData() {
       { id: 1, nombre: 'Iberdrola Clientes S.A.U.', nif: 'A95758389', categoria: 'Suministros (Luz)', telefono: '900225235', email: 'facturas@iberdrola.es', direccion: '', activo: 1 },
       { id: 2, nombre: 'Asesoría Moratalla', nif: 'B30119988', categoria: 'Gestoría', telefono: '968730555', email: 'info@asesoriamoratalla.es', direccion: '', activo: 1 },
     ],
+    perfiles: [
+      {
+        id: 1,
+        nombre: 'Administrador Total',
+        descripcion: 'Acceso completo a gestión y configuración',
+        permisos: {
+          resumen: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          plano: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          tpv: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          comandas: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          cocina: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          barra: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          'carta-web': { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          compras: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          facturacion: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          catalogo: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+          directorio: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: true, imprimir: true },
+        },
+        activo: 1,
+      },
+      {
+        id: 2,
+        nombre: 'Camarero Sala/TPV',
+        descripcion: 'Plano, Comandas y TPV sin acceso a compras ni configuración',
+        permisos: {
+          resumen: { acceso: true, consultar: true, insertar: false, modificar: false, borrar: false, imprimir: false },
+          plano: { acceso: true, consultar: true, insertar: false, modificar: true, borrar: false, imprimir: false },
+          tpv: { acceso: true, consultar: true, insertar: true, modificar: false, borrar: false, imprimir: true },
+          comandas: { acceso: true, consultar: true, insertar: true, modificar: true, borrar: false, imprimir: false },
+          cocina: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          barra: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          'carta-web': { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          compras: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          facturacion: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          catalogo: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+          directorio: { acceso: false, consultar: false, insertar: false, modificar: false, borrar: false, imprimir: false },
+        },
+        activo: 1,
+      },
+    ],
     empleados: [
-      { id: 0, nombre: 'Dueño (Superusuario)', rol: 'superusuario', pin: '9999', telefono: '600000000', email: 'dueno@moratalla-murcia.com', activo: 1 },
-      { id: 1, nombre: 'Pablo (Admin)', rol: 'admin', pin: '1234', telefono: '600111222', email: '', activo: 1 },
-      { id: 2, nombre: 'Lucía (Camarera)', rol: 'camarero', pin: '1111', telefono: '600222333', email: '', activo: 1 },
-      { id: 3, nombre: 'Carlos (Cocina)', rol: 'cocinero', pin: '2222', telefono: '600333444', email: '', activo: 1 },
-      { id: 4, nombre: 'Marta (Barra)', rol: 'barra', pin: '3333', telefono: '600444555', email: '', activo: 1 },
+      { id: 0, nombre: 'Dueño (Superusuario)', rol: 'superusuario', perfil_id: 1, pin: '9999', telefono: '600000000', email: 'dueno@moratalla-murcia.com', activo: 1 },
+      { id: 1, nombre: 'Pablo (Admin)', rol: 'admin', perfil_id: 1, pin: '1234', telefono: '600111222', email: '', activo: 1 },
+      { id: 2, nombre: 'Lucía (Camarera)', rol: 'camarero', perfil_id: 2, pin: '1111', telefono: '600222333', email: '', activo: 1 },
+      { id: 3, nombre: 'Carlos (Cocina)', rol: 'cocinero', perfil_id: 1, pin: '2222', telefono: '600333444', email: '', activo: 1 },
+      { id: 4, nombre: 'Marta (Barra)', rol: 'barra', perfil_id: 1, pin: '3333', telefono: '600444555', email: '', activo: 1 },
     ],
     comandas: [],
     comanda_lineas: [],
@@ -269,7 +309,9 @@ const server = http.createServer(async (req, res) => {
           (x.telefono || '') === ident
         );
       });
-      return e ? send(e) : send({ error: 'Credenciales o PIN incorrectos' }, 401);
+      if (!e) return send({ error: 'Credenciales o PIN incorrectos' }, 401);
+      const perfil = (db.perfiles || []).find((p) => p.id === Number(e.perfil_id) && p.activo === 1);
+      return send({ ...e, permisos: perfil?.permisos });
     }
 
     if (route === '/articulos' && method === 'GET') {
@@ -286,6 +328,7 @@ const server = http.createServer(async (req, res) => {
       ['proveedores', '/proveedores'],
       ['acreedores', '/acreedores'],
       ['empleados', '/empleados'],
+      ['perfiles', '/perfiles'],
       ['sugerencias_compra', '/sugerencias-compra'],
     ]) {
       if (simpleCrud(key, r) !== false) return;

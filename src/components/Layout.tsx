@@ -7,19 +7,20 @@ import {
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { Empleado } from '../types';
+import { tieneAcceso } from '../utils/permisos';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Resumen', icon: LayoutDashboard },
-  { to: '/plano', label: 'Plano y Mesas', icon: Map },
-  { to: '/tpv', label: 'TPV Venta', icon: ShoppingCart },
-  { to: '/comandas', label: 'App Comandas', icon: ClipboardList },
-  { to: '/cocina', label: 'Cocina (KDS)', icon: Flame },
-  { to: '/barra', label: 'Barra', icon: Wine },
-  { to: '/carta-web', label: 'Web Clientes', icon: Globe },
-  { to: '/compras', label: 'Compras y Albaranes', icon: Package },
-  { to: '/facturacion', label: 'Facturas y Caja', icon: FileText },
-  { to: '/catalogo', label: 'Artículos y Familias', icon: BookOpen },
-  { to: '/directorio', label: 'Directorio y Config', icon: Users },
+  { key: 'resumen', to: '/', label: 'Resumen', icon: LayoutDashboard },
+  { key: 'plano', to: '/plano', label: 'Plano y Mesas', icon: Map },
+  { key: 'tpv', to: '/tpv', label: 'TPV Venta', icon: ShoppingCart },
+  { key: 'comandas', to: '/comandas', label: 'App Comandas', icon: ClipboardList },
+  { key: 'cocina', to: '/cocina', label: 'Cocina (KDS)', icon: Flame },
+  { key: 'barra', to: '/barra', label: 'Barra', icon: Wine },
+  { key: 'carta-web', to: '/carta-web', label: 'Web Clientes', icon: Globe },
+  { key: 'compras', to: '/compras', label: 'Compras y Albaranes', icon: Package },
+  { key: 'facturacion', to: '/facturacion', label: 'Facturas y Caja', icon: FileText },
+  { key: 'catalogo', to: '/catalogo', label: 'Artículos y Familias', icon: BookOpen },
+  { key: 'directorio', to: '/directorio', label: 'Directorio y Config', icon: Users },
 ];
 
 export const Layout: React.FC = () => {
@@ -58,7 +59,7 @@ export const Layout: React.FC = () => {
         </div>
 
         <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter((item) => tieneAcceso(empleado, item.key)).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -140,7 +141,7 @@ export const Layout: React.FC = () => {
       {mobileMenu && (
         <div className="md:hidden fixed inset-0 z-40 bg-slate-950/95 pt-16 p-4 overflow-y-auto">
           <div className="grid grid-cols-2 gap-2">
-            {NAV_ITEMS.map((item) => (
+            {NAV_ITEMS.filter((item) => tieneAcceso(empleado, item.key)).map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
@@ -168,12 +169,12 @@ export const Layout: React.FC = () => {
       {/* Bottom Nav Mobile (accesos rápidos) */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-slate-900/95 backdrop-blur border-t border-slate-800 flex justify-around py-2 z-30">
         {[
-          { to: '/plano', label: 'Plano', icon: Map },
-          { to: '/comandas', label: 'Comandas', icon: ClipboardList },
-          { to: '/tpv', label: 'TPV', icon: ShoppingCart },
-          { to: '/cocina', label: 'Cocina', icon: Flame },
-          { to: '/barra', label: 'Barra', icon: Wine },
-        ].map((item) => (
+          { key: 'plano', to: '/plano', label: 'Plano', icon: Map },
+          { key: 'comandas', to: '/comandas', label: 'Comandas', icon: ClipboardList },
+          { key: 'tpv', to: '/tpv', label: 'TPV', icon: ShoppingCart },
+          { key: 'cocina', to: '/cocina', label: 'Cocina', icon: Flame },
+          { key: 'barra', to: '/barra', label: 'Barra', icon: Wine },
+        ].filter((item) => tieneAcceso(empleado, item.key)).map((item) => (
           <NavLink
             key={item.to}
             to={item.to}

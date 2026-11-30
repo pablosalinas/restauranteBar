@@ -13,6 +13,20 @@ import { ComprasPage } from './pages/ComprasPage';
 import { FacturacionPage } from './pages/FacturacionPage';
 import { CatalogoPage } from './pages/CatalogoPage';
 import { DirectorioPage } from './pages/DirectorioPage';
+import { tieneAcceso } from './utils/permisos';
+
+const RequirePerm: React.FC<{ permKey: string; children: React.ReactNode }> = ({ permKey, children }) => {
+  const { empleado } = useApp();
+  if (!tieneAcceso(empleado, permKey)) {
+    return (
+      <div className="p-8 max-w-lg mx-auto mt-12 bg-slate-900 border border-red-500/40 rounded-2xl text-center space-y-2">
+        <h2 className="text-lg font-bold text-red-400">Acceso Restringido</h2>
+        <p className="text-xs text-slate-400">Tu perfil de usuario no tiene permisos para acceder a esta sección ({permKey}).</p>
+      </div>
+    );
+  }
+  return <>{children}</>;
+};
 
 const AppRoutes: React.FC = () => {
   const { empleado } = useApp();
@@ -42,17 +56,17 @@ const AppRoutes: React.FC = () => {
     <HashRouter>
       <Routes>
         <Route path="/" element={<Layout />}>
-          <Route index element={<DashboardPage />} />
-          <Route path="plano" element={<PlanoPage />} />
-          <Route path="tpv" element={<TpvPage />} />
-          <Route path="comandas" element={<ComandasPage />} />
-          <Route path="cocina" element={<CocinaBarraPage destino="cocina" />} />
-          <Route path="barra" element={<CocinaBarraPage destino="barra" />} />
-          <Route path="carta-web" element={<CartaWebPage />} />
-          <Route path="compras" element={<ComprasPage />} />
-          <Route path="facturacion" element={<FacturacionPage />} />
-          <Route path="catalogo" element={<CatalogoPage />} />
-          <Route path="directorio" element={<DirectorioPage />} />
+          <Route index element={<RequirePerm permKey="resumen"><DashboardPage /></RequirePerm>} />
+          <Route path="plano" element={<RequirePerm permKey="plano"><PlanoPage /></RequirePerm>} />
+          <Route path="tpv" element={<RequirePerm permKey="tpv"><TpvPage /></RequirePerm>} />
+          <Route path="comandas" element={<RequirePerm permKey="comandas"><ComandasPage /></RequirePerm>} />
+          <Route path="cocina" element={<RequirePerm permKey="cocina"><CocinaBarraPage destino="cocina" /></RequirePerm>} />
+          <Route path="barra" element={<RequirePerm permKey="barra"><CocinaBarraPage destino="barra" /></RequirePerm>} />
+          <Route path="carta-web" element={<RequirePerm permKey="carta-web"><CartaWebPage /></RequirePerm>} />
+          <Route path="compras" element={<RequirePerm permKey="compras"><ComprasPage /></RequirePerm>} />
+          <Route path="facturacion" element={<RequirePerm permKey="facturacion"><FacturacionPage /></RequirePerm>} />
+          <Route path="catalogo" element={<RequirePerm permKey="catalogo"><CatalogoPage /></RequirePerm>} />
+          <Route path="directorio" element={<RequirePerm permKey="directorio"><DirectorioPage /></RequirePerm>} />
         </Route>
       </Routes>
     </HashRouter>

@@ -125,10 +125,19 @@ function init_schema(PDO $pdo): void {
             activo INTEGER NOT NULL DEFAULT 1
         );
 
+        CREATE TABLE IF NOT EXISTS perfiles (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            descripcion TEXT NOT NULL DEFAULT '',
+            permisos_json TEXT NOT NULL DEFAULT '{}',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
         CREATE TABLE IF NOT EXISTS empleados (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             nombre TEXT NOT NULL,
             rol TEXT NOT NULL DEFAULT 'camarero',
+            perfil_id INTEGER,
             pin TEXT NOT NULL DEFAULT '0000',
             telefono TEXT NOT NULL DEFAULT '',
             email TEXT NOT NULL DEFAULT '',
@@ -395,11 +404,40 @@ function seed_initial_data(PDO $pdo): void {
     $stmtA = $pdo->prepare("INSERT INTO articulos (codigo, nombre, familia_id, tipo, precio_venta, precio_coste, iva, stock_actual, stock_minimo, unidad, destino, alergenos, disponible_web, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($articulos as $a) $stmtA->execute($a);
 
-    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Dueño (Superusuario)', 'superusuario', '9999', '600000000']);
-    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Pablo (Admin)', 'admin', '1234', '600111222']);
-    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Lucía (Camarera)', 'camarero', '1111', '600222333']);
-    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Carlos (Cocina)', 'cocinero', '2222', '600333444']);
-    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Marta (Barra)', 'barra', '3333', '600444555']);
+    $full = json_encode([
+        'resumen' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'plano' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'tpv' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'comandas' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'cocina' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'barra' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'carta-web' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'compras' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'facturacion' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'catalogo' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        'directorio' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+    ]);
+    $camareroPerms = json_encode([
+        'resumen' => ['acceso'=>true,'consultar'=>true,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'plano' => ['acceso'=>true,'consultar'=>true,'insertar'=>false,'modificar'=>true,'borrar'=>false,'imprimir'=>false],
+        'tpv' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>false,'borrar'=>false,'imprimir'=>true],
+        'comandas' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>false,'imprimir'=>false],
+        'cocina' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'barra' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'carta-web' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'compras' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'facturacion' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'catalogo' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+        'directorio' => ['acceso'=>false,'consultar'=>false,'insertar'=>false,'modificar'=>false,'borrar'=>false,'imprimir'=>false],
+    ]);
+    $pdo->prepare("INSERT INTO perfiles (nombre, descripcion, permisos_json) VALUES (?, ?, ?)")->execute(['Administrador Total', 'Acceso completo a gestión y configuración', $full]);
+    $pdo->prepare("INSERT INTO perfiles (nombre, descripcion, permisos_json) VALUES (?, ?, ?)")->execute(['Camarero Sala/TPV', 'Plano, Comandas y TPV sin acceso a compras ni configuración', $camareroPerms]);
+
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono) VALUES (?, ?, ?, ?, ?)")->execute(['Dueño (Superusuario)', 'superusuario', 1, '9999', '600000000']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono) VALUES (?, ?, ?, ?, ?)")->execute(['Pablo (Admin)', 'admin', 1, '1234', '600111222']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono) VALUES (?, ?, ?, ?, ?)")->execute(['Lucía (Camarera)', 'camarero', 2, '1111', '600222333']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono) VALUES (?, ?, ?, ?, ?)")->execute(['Carlos (Cocina)', 'cocinero', 1, '2222', '600333444']);
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono) VALUES (?, ?, ?, ?, ?)")->execute(['Marta (Barra)', 'barra', 1, '3333', '600444555']);
 
     $pdo->prepare("INSERT INTO clientes (nombre, nif, telefono, email, direccion, pin_web, puntos) VALUES (?, ?, ?, ?, ?, ?, ?)")
         ->execute(['Cliente Demo Web', '12345678A', '611223344', 'cliente@moratalla-murcia.com', 'Plaza del Ayuntamiento, 1', '1234', 25]);

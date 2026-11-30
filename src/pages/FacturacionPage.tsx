@@ -4,9 +4,11 @@ import { api } from '../services/api';
 import { DocumentoVenta } from '../types';
 import { PrintModal } from '../components/PrintModal';
 import { useApp } from '../context/AppContext';
+import { puedeAccion } from '../utils/permisos';
 
 export const FacturacionPage: React.FC = () => {
-  const { showToast } = useApp();
+  const { empleado, showToast } = useApp();
+  const puedeImprimir = puedeAccion(empleado, 'facturacion', 'imprimir');
   const [docs, setDocs] = useState<DocumentoVenta[]>([]);
   const [docImprimir, setDocImprimir] = useState<DocumentoVenta | null>(null);
   const [filtroTipo, setFiltroTipo] = useState<'TODOS' | 'TICKET' | 'FACTURA_VENTA'>('TODOS');
@@ -132,12 +134,14 @@ export const FacturacionPage: React.FC = () => {
                   )}
                 </td>
                 <td className="p-3 text-right">
-                  <button
-                    onClick={() => setDocImprimir(d)}
-                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold"
-                  >
-                    <Printer className="w-3.5 h-3.5" /> Imprimir
-                  </button>
+                  {puedeImprimir && (
+                    <button
+                      onClick={() => setDocImprimir(d)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold"
+                    >
+                      <Printer className="w-3.5 h-3.5" /> Imprimir
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}

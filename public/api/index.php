@@ -273,11 +273,33 @@ try {
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'acreedores', $id);
     }
 
+    if ($path === '/perfiles') {
+        if ($method === 'GET') {
+            $rows = crud_list($pdo, 'perfiles', 'id ASC');
+            foreach ($rows as &$r) $r['permisos'] = json_decode($r['permisos_json'] ?? '{}', true) ?: new stdClass();
+            json_res($rows);
+        }
+        if ($method === 'POST') {
+            $stmt = $pdo->prepare("INSERT INTO perfiles (nombre, descripcion, permisos_json) VALUES (?, ?, ?)");
+            $stmt->execute([$body['nombre'], $body['descripcion'] ?? '', json_encode($body['permisos'] ?? [], JSON_UNESCAPED_UNICODE)]);
+            json_res(['id' => (int)$pdo->lastInsertId()], 201);
+        }
+    }
+    if (preg_match('#^/perfiles/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $pdo->prepare("UPDATE perfiles SET nombre=?, descripcion=?, permisos_json=? WHERE id=?")
+                ->execute([$body['nombre'], $body['descripcion'] ?? '', json_encode($body['permisos'] ?? [], JSON_UNESCAPED_UNICODE), $id]);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'perfiles', $id);
+    }
+
     if ($path === '/empleados') {
         if ($method === 'GET') json_res(crud_list($pdo, 'empleados', 'nombre ASC'));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono, email) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['rol'] ?? 'camarero', $body['pin'] ?? '0000', $body['telefono'] ?? '', $body['email'] ?? '']);
+            $stmt = $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono, email) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$body['nombre'], $body['rol'] ?? 'camarero', $body['perfil_id'] ?? null, $body['pin'] ?? '0000', $body['telefono'] ?? '', $body['email'] ?? '']);
             json_res(['id' => (int)$pdo->lastInsertId()], 201);
         }
     }
@@ -293,13 +315,19 @@ try {
         }
         $e = $stmt->fetch();
         if (!$e) json_res(['error' => 'Credenciales o PIN incorrectos'], 401);
+        if (!empty($e['perfil_id'])) {
+            $p = $pdo->prepare("SELECT permisos_json FROM perfiles WHERE id = ? AND activo = 1");
+            $p->execute([$e['perfil_id']]);
+            $pj = $p->fetchColumn();
+            if ($pj) $e['permisos'] = json_decode($pj, true);
+        }
         json_res($e);
     }
     if (preg_match('#^/empleados/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
         if ($method === 'PUT') {
-            $pdo->prepare("UPDATE empleados SET nombre=?, rol=?, pin=?, telefono=?, email=? WHERE id=?")
-                ->execute([$body['nombre'], $body['rol'], $body['pin'], $body['telefono'] ?? '', $body['email'] ?? '', $id]);
+            $pdo->prepare("UPDATE empleados SET nombre=?, rol=?, perfil_id=?, pin=?, telefono=?, email=? WHERE id=?")
+                ->execute([$body['nombre'], $body['rol'], $body['perfil_id'] ?? null, $body['pin'], $body['telefono'] ?? '', $body['email'] ?? '', $id]);
             json_res(['ok' => true]);
         }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empleados', $id);

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Building2, Calendar, Clock, Plus, Save, Shield, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
-import { Acreedor, Cliente, Configuracion, Empleado, Proveedor, SerieDocumento } from '../types';
+import { Acreedor, Cliente, Configuracion, Empleado, PerfilUsuario, PermisoNodo, Proveedor, SerieDocumento } from '../types';
 import { useApp } from '../context/AppContext';
+import { createDefaultPermisos, EMPTY_PERMISO, MENU_TREE, tieneAcceso } from '../utils/permisos';
 
-type Tab = 'clientes' | 'proveedores' | 'acreedores' | 'empleados' | 'series' | 'empresas' | 'config';
+type Tab = 'clientes' | 'proveedores' | 'acreedores' | 'empleados' | 'perfiles' | 'series' | 'empresas' | 'config';
 
 export const DirectorioPage: React.FC = () => {
   const { empleado, config, refreshGlobal, showToast } = useApp();
@@ -15,8 +16,11 @@ export const DirectorioPage: React.FC = () => {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [acreedores, setAcreedores] = useState<Acreedor[]>([]);
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
+  const [perfiles, setPerfiles] = useState<PerfilUsuario[]>([]);
   const [series, setSeries] = useState<SerieDocumento[]>([]);
   const [cfgForm, setCfgForm] = useState<Partial<Configuracion>>({});
+  const [nuevoPerfilId, setNuevoPerfilId] = useState<number>(1);
+  const [perfilEdit, setPerfilEdit] = useState<Partial<PerfilUsuario> | null>(null);
 
   // Multiempresa / Multiejercicio (local state synced with API)
   const [empresas, setEmpresas] = useState<Array<{ id: number; nombre: string; cif: string }>>([
@@ -40,14 +44,16 @@ export const DirectorioPage: React.FC = () => {
   const [serieDesc, setSerieDesc] = useState('');
 
   const cargar = async () => {
-    const [c, p, a, e, s] = await Promise.all([
+    const [c, p, a, e, pf, s] = await Promise.all([
       api.get<Cliente[]>('/clientes'),
       api.get<Proveedor[]>('/proveedores'),
       api.get<Acreedor[]>('/acreedores'),
       api.get<Empleado[]>('/empleados'),
+      api.get<PerfilUsuario[]>('/perfiles'),
       api.get<SerieDocumento[]>('/series'),
     ]);
-    setClientes(c); setProveedores(p); setAcreedores(a); setEmpleados(e); setSeries(s);
+    setClientes(c); setProveedores(p); setAcreedores(a); setEmpleados(e); setPerfiles(pf); setSeries(s);
+    if (pf.length && !perfilEdit) setNuevoPerfilId(pf[0].id);
     if (config) setCfgForm(config);
   };
 
@@ -58,7 +64,7 @@ export const DirectorioPage: React.FC = () => {
     if (tab === 'clientes') await api.post('/clientes', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, pin_web: nuevoExtra || '1234' });
     if (tab === 'proveedores') await api.post('/proveedores', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, condiciones_pago: nuevoExtra || '30 días' });
     if (tab === 'acreedores') await api.post('/acreedores', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, categoria: nuevoExtra || 'Suministros' });
-    if (tab === 'empleados') await api.post('/empleados', { nombre: nuevoNombre, rol: nuevoNif || 'camarero', telefono: nuevoTel, pin: nuevoExtra || '0000' });
+    if (tab === 'empleados') await api.post('/empleados', { nombre: nuevoNombre, rol: nuevoNif || 'camarero', perfil_id: nuevoPerfilId, telefono: nuevoTel, pin: nuevoExtra || '0000' });
     setNuevoNombre(''); setNuevoNif(''); setNuevoTel(''); setNuevoExtra('');
     await cargar();
     showToast('Registro añadido correctamente');
@@ -102,11 +108,14 @@ export const DirectorioPage: React.FC = () => {
           { id: 'clientes', label: 'Clientes' },
           { id: 'proveedores', label: 'Proveedores' },
           { id: 'acreedores', label: 'Acreedores' },
-          { id: 'empleados', label: 'Usuarios / Roles' },
+          { id: 'empleados', label: 'Usuarios y Roles' },
+          { id: 'perfiles', label: 'Perfiles de Usuario' },
           { id: 'series', label: 'Series Documentos' },
-          { id: 'empresas', label: 'Multiempresa & Ejercicios' },
-          { id: 'config', label: 'Configuración & VERI*FACTU' },
-        ].map((t) => (
+          { id: 'empresas', label: 'Multiempresa y Ejercicios' },
+          { id: 'config', label: 'Configuración y VERI*FACTU' },
+        ]
+          .filter((t) => tieneAcceso(empleado, `directorio.${t.id}`))
+          .map((t) => (
           <button
             key={t.id}
             onClick={() => setTab(t.id as Tab)}
@@ -127,6 +136,14 @@ export const DirectorioPage: React.FC = () => {
             <input placeholder={tab === 'empleados' ? 'Rol (admin, camarero, cocinero, barra)' : 'NIF / CIF'} value={nuevoNif} onChange={(e) => setNuevoNif(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             <input placeholder="Teléfono" value={nuevoTel} onChange={(e) => setNuevoTel(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             <input placeholder={tab === 'clientes' ? 'PIN Web (4 dígitos)' : tab === 'empleados' ? 'PIN Acceso TPV' : tab === 'acreedores' ? 'Categoría gasto' : 'Condiciones pago'} value={nuevoExtra} onChange={(e) => setNuevoExtra(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            {tab === 'empleados' && (
+              <div>
+                <label className="text-[11px] text-slate-400">Perfil de Acceso</label>
+                <select value={nuevoPerfilId} onChange={(e) => setNuevoPerfilId(Number(e.target.value))} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                  {perfiles.map((pf) => <option key={pf.id} value={pf.id}>{pf.nombre}</option>)}
+                </select>
+              </div>
+            )}
             <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold">Guardar</button>
           </form>
 
@@ -137,6 +154,7 @@ export const DirectorioPage: React.FC = () => {
                   <div className="font-bold text-white">{item.nombre}</div>
                   <div className="text-slate-400">
                     {item.nif || item.rol} · Tel: {item.telefono || '-'} {item.pin ? `· PIN: ${item.pin}` : ''}
+                    {tab === 'empleados' && item.perfil_id ? ` · Perfil: ${perfiles.find((x) => x.id === Number(item.perfil_id))?.nombre || item.perfil_id}` : ''}
                   </div>
                 </div>
                 <button
@@ -148,6 +166,147 @@ export const DirectorioPage: React.FC = () => {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {tab === 'perfiles' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap justify-between items-center gap-3">
+            <p className="text-xs text-slate-400">
+              Define qué opciones de menú y submenús son accesibles y qué acciones (Consulta, Inserción, Modificación, Borrado, Impresión) permite cada perfil. Si una opción principal no es accesible, sus submenús quedan bloqueados salvo que tengan privilegios propios.
+            </p>
+            <button
+              onClick={() => setPerfilEdit({ nombre: '', descripcion: '', permisos: createDefaultPermisos(false) })}
+              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold"
+            >
+              <Plus className="w-4 h-4" /> Nuevo Perfil
+            </button>
+          </div>
+
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {perfiles.map((pf) => (
+              <div key={pf.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="font-bold text-white text-sm">{pf.nombre}</div>
+                  <div className="text-xs text-slate-400 mt-0.5">{pf.descripcion || 'Sin descripción'}</div>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setPerfilEdit(pf)}
+                    className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white"
+                  >
+                    Configurar Privilegios
+                  </button>
+                  <button
+                    onClick={async () => { await api.softDelete(`/perfiles/${pf.id}`); cargar(); showToast('Perfil desactivado'); }}
+                    className="p-2 rounded-xl bg-red-950 text-red-400"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {perfilEdit && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (perfilEdit.id) await api.put(`/perfiles/${perfilEdit.id}`, perfilEdit);
+                else await api.post('/perfiles', perfilEdit);
+                setPerfilEdit(null);
+                await cargar();
+                showToast('Perfil y privilegios guardados');
+              }}
+              className="bg-slate-900 border border-orange-500/40 rounded-2xl p-5 space-y-4"
+            >
+              <div className="flex flex-wrap justify-between items-center gap-3">
+                <h3 className="font-bold text-white text-base">
+                  {perfilEdit.id ? `Editando Perfil: ${perfilEdit.nombre}` : 'Nuevo Perfil de Usuario'}
+                </h3>
+                <button type="button" onClick={() => setPerfilEdit(null)} className="text-xs text-slate-400 hover:text-white">Cerrar</button>
+              </div>
+              <div className="grid sm:grid-cols-2 gap-3 text-xs">
+                <input required placeholder="Nombre del perfil" value={perfilEdit.nombre || ''} onChange={(e) => setPerfilEdit({ ...perfilEdit, nombre: e.target.value })} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                <input placeholder="Descripción" value={perfilEdit.descripcion || ''} onChange={(e) => setPerfilEdit({ ...perfilEdit, descripcion: e.target.value })} className="px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+
+              <div className="overflow-x-auto border border-slate-800 rounded-xl">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th className="p-2.5">Opción de Menú / Submenú</th>
+                      <th className="p-2.5 text-center">Acceso</th>
+                      <th className="p-2.5 text-center">Consulta</th>
+                      <th className="p-2.5 text-center">Inserción</th>
+                      <th className="p-2.5 text-center">Modificación</th>
+                      <th className="p-2.5 text-center">Borrado</th>
+                      <th className="p-2.5 text-center">Impresión</th>
+                      <th className="p-2.5 text-center">Priv. Propios</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70">
+                    {MENU_TREE.map((menu) => {
+                      const perms = perfilEdit.permisos || {};
+                      const mainP: PermisoNodo = perms[menu.key] || { ...EMPTY_PERMISO };
+                      const setNode = (k: string, patch: Partial<PermisoNodo>) => {
+                        const prev = perms[k] || { ...EMPTY_PERMISO };
+                        setPerfilEdit({ ...perfilEdit, permisos: { ...perms, [k]: { ...prev, ...patch } } });
+                      };
+                      return (
+                        <React.Fragment key={menu.key}>
+                          <tr className="bg-slate-900/80 font-semibold text-white">
+                            <td className="p-2.5">{menu.label}</td>
+                            {(['acceso', 'consultar', 'insertar', 'modificar', 'borrar', 'imprimir'] as const).map((field) => (
+                              <td key={field} className="p-2.5 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(mainP[field])}
+                                  onChange={(e) => setNode(menu.key, { [field]: e.target.checked })}
+                                />
+                              </td>
+                            ))}
+                            <td className="p-2.5 text-center text-slate-500">—</td>
+                          </tr>
+                          {(menu.children || []).map((sub) => {
+                            const subP: PermisoNodo = perms[sub.key] || { ...mainP, override: false };
+                            const heredadoBloqueado = !mainP.acceso && !subP.override;
+                            return (
+                              <tr key={sub.key} className={`bg-slate-950/50 ${heredadoBloqueado ? 'opacity-45' : ''}`}>
+                                <td className="p-2 pl-7 text-slate-300">↳ {sub.label}</td>
+                                {(['acceso', 'consultar', 'insertar', 'modificar', 'borrar', 'imprimir'] as const).map((field) => (
+                                  <td key={field} className="p-2 text-center">
+                                    <input
+                                      type="checkbox"
+                                      disabled={heredadoBloqueado}
+                                      checked={heredadoBloqueado ? false : Boolean(subP[field])}
+                                      onChange={(e) => setNode(sub.key, { [field]: e.target.checked })}
+                                    />
+                                  </td>
+                                ))}
+                                <td className="p-2 text-center">
+                                  <input
+                                    type="checkbox"
+                                    title="Definir privilegios propios aunque el menú principal esté desactivado"
+                                    checked={Boolean(subP.override)}
+                                    onChange={(e) => setNode(sub.key, { override: e.target.checked })}
+                                  />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <button type="submit" className="px-6 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs flex items-center gap-2">
+                <Save className="w-4 h-4" /> Guardar Perfil
+              </button>
+            </form>
+          )}
         </div>
       )}
 

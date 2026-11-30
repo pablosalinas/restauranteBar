@@ -7,6 +7,26 @@ export type EstadoLinea = 'pendiente' | 'preparando' | 'listo' | 'servido' | 'an
 export type TipoSerie = 'TICKET' | 'FACTURA_VENTA' | 'ALBARAN_COMPRA' | 'FACTURA_COMPRA' | 'FACTURA_ACREEDOR';
 export type MetodoPago = 'efectivo' | 'tarjeta' | 'bizum' | 'mixto';
 
+export type AccionPermiso = 'consultar' | 'insertar' | 'modificar' | 'borrar' | 'imprimir';
+
+export interface PermisoNodo {
+  acceso: boolean;
+  consultar: boolean;
+  insertar: boolean;
+  modificar: boolean;
+  borrar: boolean;
+  imprimir: boolean;
+  override?: boolean;
+}
+
+export interface PerfilUsuario {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  permisos: Record<string, PermisoNodo>;
+  activo: number;
+}
+
 export interface Configuracion {
   nombre_local: string;
   cif: string;
@@ -128,6 +148,8 @@ export interface Empleado {
   id: number;
   nombre: string;
   rol: RolEmpleado;
+  perfil_id?: number | null;
+  permisos?: Record<string, PermisoNodo>;
   pin: string;
   telefono: string;
   email: string;
