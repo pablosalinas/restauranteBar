@@ -283,10 +283,16 @@ try {
     }
     if ($path === '/empleados/login' && $method === 'POST') {
         $pin = trim($body['pin'] ?? '');
-        $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND pin = ? LIMIT 1");
-        $stmt->execute([$pin]);
+        $ident = trim($body['identificador'] ?? '');
+        if ($ident !== '') {
+            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ?) AND pin = ? LIMIT 1");
+            $stmt->execute([$ident, $ident, $ident, $pin]);
+        } else {
+            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND pin = ? LIMIT 1");
+            $stmt->execute([$pin]);
+        }
         $e = $stmt->fetch();
-        if (!$e) json_res(['error' => 'PIN incorrecto'], 401);
+        if (!$e) json_res(['error' => 'Credenciales o PIN incorrectos'], 401);
         json_res($e);
     }
     if (preg_match('#^/empleados/(\d+)$#', $path, $m)) {

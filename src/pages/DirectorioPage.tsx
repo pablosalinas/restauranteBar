@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Calendar, Plus, Save, Shield, Trash2 } from 'lucide-react';
+import { Building2, Calendar, Clock, Plus, Save, Shield, Trash2 } from 'lucide-react';
 import { api } from '../services/api';
 import { Acreedor, Cliente, Configuracion, Empleado, Proveedor, SerieDocumento } from '../types';
 import { useApp } from '../context/AppContext';
@@ -7,7 +7,8 @@ import { useApp } from '../context/AppContext';
 type Tab = 'clientes' | 'proveedores' | 'acreedores' | 'empleados' | 'series' | 'empresas' | 'config';
 
 export const DirectorioPage: React.FC = () => {
-  const { config, refreshGlobal, showToast } = useApp();
+  const { empleado, config, refreshGlobal, showToast } = useApp();
+  const esAdmin = empleado?.rol === 'superusuario' || empleado?.rol === 'admin';
   const [tab, setTab] = useState<Tab>('clientes');
 
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -281,6 +282,38 @@ export const DirectorioPage: React.FC = () => {
                 <label className="text-slate-400">Certificado Digital (Alias FNMT)</label>
                 <input value={cfgForm.verifactu_certificado || ''} onChange={(e) => setCfgForm({ ...cfgForm, verifactu_certificado: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
               </div>
+            </div>
+          </div>
+
+          <div className="border-t border-slate-800 pt-4 space-y-3">
+            <h4 className="font-bold text-amber-400 text-sm flex items-center gap-2">
+              <Clock className="w-4 h-4" /> Temporizadores de Inactividad por Tipo de Usuario (minutos)
+            </h4>
+            {!esAdmin && (
+              <p className="text-amber-300 text-[11px]">Solo el Superusuario o Administrador puede modificar los tiempos de expiración de sesión.</p>
+            )}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                { key: 'timeout_superusuario', label: 'Superusuario (Dueño)' },
+                { key: 'timeout_admin', label: 'Administrador' },
+                { key: 'timeout_camarero', label: 'Camarero' },
+                { key: 'timeout_cocinero', label: 'Cocinero (KDS)' },
+                { key: 'timeout_barra', label: 'Barra' },
+                { key: 'timeout_cajero', label: 'Cajero / TPV' },
+              ].map((t) => (
+                <div key={t.key}>
+                  <label className="text-slate-400">{t.label}</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={480}
+                    disabled={!esAdmin}
+                    value={(cfgForm as any)[t.key] ?? 15}
+                    onChange={(e) => setCfgForm({ ...cfgForm, [t.key]: Number(e.target.value) })}
+                    className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white disabled:opacity-50"
+                  />
+                </div>
+              ))}
             </div>
           </div>
 

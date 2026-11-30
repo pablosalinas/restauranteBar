@@ -1,4 +1,4 @@
-export type RolEmpleado = 'admin' | 'camarero' | 'cocinero' | 'barra' | 'cajero';
+export type RolEmpleado = 'superusuario' | 'admin' | 'camarero' | 'cocinero' | 'barra' | 'cajero';
 export type DestinoPreparacion = 'cocina' | 'barra' | 'ninguno';
 export type TipoElementoPlano = 'mesa' | 'barra' | 'cocina' | 'zona';
 export type EstadoMesa = 'libre' | 'ocupada' | 'cuenta' | 'reservada';
@@ -23,6 +23,12 @@ export interface Configuracion {
   verifactu_entorno?: 'pruebas' | 'produccion';
   verifactu_software_id?: string;
   verifactu_certificado?: string;
+  timeout_superusuario?: number;
+  timeout_admin?: number;
+  timeout_camarero?: number;
+  timeout_cocinero?: number;
+  timeout_barra?: number;
+  timeout_cajero?: number;
 }
 
 export interface SerieDocumento {

@@ -321,7 +321,13 @@ function seed_initial_data(PDO $pdo): void {
         'verifactu_activo' => '1',
         'verifactu_entorno' => 'pruebas',
         'verifactu_software_id' => 'RB-VERIFACTU-2026',
-        'verifactu_certificado' => 'Certificado FNMT Demo'
+        'verifactu_certificado' => 'Certificado FNMT Demo',
+        'timeout_superusuario' => '30',
+        'timeout_admin' => '20',
+        'timeout_camarero' => '10',
+        'timeout_cocinero' => '60',
+        'timeout_barra' => '15',
+        'timeout_cajero' => '10'
     ];
     $stmtCfg = $pdo->prepare("INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)");
     foreach ($cfg as $k => $v) $stmtCfg->execute([$k, $v]);
@@ -389,6 +395,7 @@ function seed_initial_data(PDO $pdo): void {
     $stmtA = $pdo->prepare("INSERT INTO articulos (codigo, nombre, familia_id, tipo, precio_venta, precio_coste, iva, stock_actual, stock_minimo, unidad, destino, alergenos, disponible_web, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     foreach ($articulos as $a) $stmtA->execute($a);
 
+    $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Dueño (Superusuario)', 'superusuario', '9999', '600000000']);
     $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Pablo (Admin)', 'admin', '1234', '600111222']);
     $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Lucía (Camarera)', 'camarero', '1111', '600222333']);
     $pdo->prepare("INSERT INTO empleados (nombre, rol, pin, telefono) VALUES (?, ?, ?, ?)")->execute(['Carlos (Cocina)', 'cocinero', '2222', '600333444']);

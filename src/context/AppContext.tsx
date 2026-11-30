@@ -1,10 +1,13 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { api } from '../services/api';
-import { Configuracion, DashboardResumen, Empleado, SerieDocumento } from '../types';
+import { Configuracion, DashboardResumen, Empleado, RolEmpleado, SerieDocumento } from '../types';
 
 interface AppContextType {
   empleado: Empleado | null;
   setEmpleado: (e: Empleado | null) => void;
+  logout: (motivo?: string) => void;
+  timeoutMinutos: number;
+  segundosRestantes: number | null;
   config: Configuracion | null;
   series: SerieDocumento[];
   resumen: DashboardResumen | null;
@@ -13,28 +16,73 @@ interface AppContextType {
   showToast: (msg: string, type?: 'ok' | 'err') => void;
 }
 
+const DEFAULT_TIMEOUTS: Record<RolEmpleado, number> = {
+  superusuario: 30,
+  admin: 20,
+  camarero: 10,
+  cocinero: 60,
+  barra: 15,
+  cajero: 10,
+};
+
 const AppContext = createContext<AppContextType | null>(null);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [empleado, setEmpleado] = useState<Empleado | null>(() => {
-    const saved = localStorage.getItem('rb_empleado');
-    return saved ? JSON.parse(saved) : { id: 1, nombre: 'Pablo (Admin)', rol: 'admin', pin: '1234', telefono: '', email: '', activo: 1 };
+  const [empleado, setEmpleadoState] = useState<Empleado | null>(() => {
+    try {
+      const saved = localStorage.getItem('rb_empleado');
+      const lastAct = Number(localStorage.getItem('rb_last_activity') || '0');
+      if (!saved || !lastAct) return null;
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
   });
   const [config, setConfig] = useState<Configuracion | null>(null);
   const [series, setSeries] = useState<SerieDocumento[]>([]);
   const [resumen, setResumen] = useState<DashboardResumen | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
+  const [segundosRestantes, setSegundosRestantes] = useState<number | null>(null);
+  const lastActivityRef = useRef<number>(Number(localStorage.getItem('rb_last_activity') || Date.now()));
 
   const showToast = useCallback((msg: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ msg, type });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 4000);
   }, []);
 
-  const updateEmpleado = (e: Empleado | null) => {
-    setEmpleado(e);
-    if (e) localStorage.setItem('rb_empleado', JSON.stringify(e));
-    else localStorage.removeItem('rb_empleado');
-  };
+  const getTimeoutForRole = useCallback(
+    (rol?: RolEmpleado): number => {
+      if (!rol) return 15;
+      const key = `timeout_${rol}` as keyof Configuracion;
+      const val = config ? Number(config[key]) : NaN;
+      return !isNaN(val) && val > 0 ? val : DEFAULT_TIMEOUTS[rol] || 15;
+    },
+    [config]
+  );
+
+  const timeoutMinutos = getTimeoutForRole(empleado?.rol);
+
+  const setEmpleado = useCallback((e: Empleado | null) => {
+    setEmpleadoState(e);
+    if (e) {
+      const now = Date.now();
+      lastActivityRef.current = now;
+      localStorage.setItem('rb_empleado', JSON.stringify(e));
+      localStorage.setItem('rb_last_activity', String(now));
+    } else {
+      localStorage.removeItem('rb_empleado');
+      localStorage.removeItem('rb_last_activity');
+      setSegundosRestantes(null);
+    }
+  }, []);
+
+  const logout = useCallback(
+    (motivo?: string) => {
+      setEmpleado(null);
+      if (motivo) showToast(motivo, 'err');
+    },
+    [setEmpleado, showToast]
+  );
 
   const refreshGlobal = useCallback(async () => {
     try {
@@ -57,13 +105,60 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearInterval(t);
   }, [refreshGlobal]);
 
+  // Monitor de actividad e inactividad por rol
+  useEffect(() => {
+    if (!empleado) return;
+
+    const markActivity = () => {
+      const now = Date.now();
+      lastActivityRef.current = now;
+      localStorage.setItem('rb_last_activity', String(now));
+    };
+
+    const events = ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, markActivity, { passive: true }));
+
+    const timer = setInterval(() => {
+      const limitMs = timeoutMinutos * 60 * 1000;
+      const elapsed = Date.now() - lastActivityRef.current;
+      const remainingSec = Math.max(0, Math.ceil((limitMs - elapsed) / 1000));
+      setSegundosRestantes(remainingSec);
+      if (elapsed >= limitMs) {
+        logout(`Sesión cerrada automáticamente tras ${timeoutMinutos} min de inactividad`);
+      }
+    }, 5000);
+
+    return () => {
+      events.forEach((ev) => window.removeEventListener(ev, markActivity));
+      clearInterval(timer);
+    };
+  }, [empleado, timeoutMinutos, logout]);
+
   return (
-    <AppContext.Provider value={{ empleado, setEmpleado: updateEmpleado, config, series, resumen, refreshGlobal, toast, showToast }}>
+    <AppContext.Provider
+      value={{
+        empleado,
+        setEmpleado,
+        logout,
+        timeoutMinutos,
+        segundosRestantes,
+        config,
+        series,
+        resumen,
+        refreshGlobal,
+        toast,
+        showToast,
+      }}
+    >
       {children}
       {toast && (
-        <div className={`fixed bottom-20 md:bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl font-medium text-sm border transition-all ${
-          toast.type === 'err' ? 'bg-red-950/95 border-red-500 text-red-100' : 'bg-emerald-950/95 border-emerald-500 text-emerald-100'
-        }`}>
+        <div
+          className={`fixed bottom-20 md:bottom-6 right-6 z-50 px-4 py-3 rounded-xl shadow-2xl font-medium text-sm border transition-all ${
+            toast.type === 'err'
+              ? 'bg-red-950/95 border-red-500 text-red-100'
+              : 'bg-emerald-950/95 border-emerald-500 text-emerald-100'
+          }`}
+        >
           {toast.msg}
         </div>
       )}

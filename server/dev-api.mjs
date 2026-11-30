@@ -25,6 +25,12 @@ function initialData() {
       verifactu_entorno: 'pruebas',
       verifactu_software_id: 'RB-VERIFACTU-2026',
       verifactu_certificado: 'Certificado FNMT Demo',
+      timeout_superusuario: 30,
+      timeout_admin: 20,
+      timeout_camarero: 10,
+      timeout_cocinero: 60,
+      timeout_barra: 15,
+      timeout_cajero: 10,
     },
     series_documentos: [
       { id: 1, tipo: 'TICKET', prefijo: 'TK-2026-', descripcion: 'Tickets TPV Barra y Sala', ultimo_numero: 0, predeterminada: 1, activo: 1 },
@@ -90,6 +96,7 @@ function initialData() {
       { id: 2, nombre: 'Asesoría Moratalla', nif: 'B30119988', categoria: 'Gestoría', telefono: '968730555', email: 'info@asesoriamoratalla.es', direccion: '', activo: 1 },
     ],
     empleados: [
+      { id: 0, nombre: 'Dueño (Superusuario)', rol: 'superusuario', pin: '9999', telefono: '600000000', email: 'dueno@moratalla-murcia.com', activo: 1 },
       { id: 1, nombre: 'Pablo (Admin)', rol: 'admin', pin: '1234', telefono: '600111222', email: '', activo: 1 },
       { id: 2, nombre: 'Lucía (Camarera)', rol: 'camarero', pin: '1111', telefono: '600222333', email: '', activo: 1 },
       { id: 3, nombre: 'Carlos (Cocina)', rol: 'cocinero', pin: '2222', telefono: '600333444', email: '', activo: 1 },
@@ -251,8 +258,18 @@ const server = http.createServer(async (req, res) => {
       return c ? send(c) : send({ error: 'Cliente no encontrado o PIN incorrecto' }, 401);
     }
     if (route === '/empleados/login' && method === 'POST') {
-      const e = db.empleados.find((x) => x.activo === 1 && x.pin === body.pin);
-      return e ? send(e) : send({ error: 'PIN incorrecto' }, 401);
+      const ident = String(body.identificador || '').trim().toLowerCase();
+      const pin = String(body.pin || '').trim();
+      const e = db.empleados.find((x) => {
+        if (x.activo !== 1 || x.pin !== pin) return false;
+        if (!ident) return true;
+        return (
+          (x.nombre || '').toLowerCase() === ident ||
+          (x.email || '').toLowerCase() === ident ||
+          (x.telefono || '') === ident
+        );
+      });
+      return e ? send(e) : send({ error: 'Credenciales o PIN incorrectos' }, 401);
     }
 
     if (route === '/articulos' && method === 'GET') {

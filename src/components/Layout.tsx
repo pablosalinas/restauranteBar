@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import {
   LayoutDashboard, Map, ShoppingCart, ClipboardList, Flame, Wine,
-  Package, FileText, Users, BookOpen, Globe, Bell, UserCheck, Menu, X
+  Package, FileText, Users, BookOpen, Globe, Bell, UserCheck, Menu, X, LogOut, Clock
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
@@ -10,20 +10,20 @@ import { Empleado } from '../types';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Resumen', icon: LayoutDashboard },
-  { to: '/plano', label: 'Plano & Mesas', icon: Map },
+  { to: '/plano', label: 'Plano y Mesas', icon: Map },
   { to: '/tpv', label: 'TPV Venta', icon: ShoppingCart },
   { to: '/comandas', label: 'App Comandas', icon: ClipboardList },
   { to: '/cocina', label: 'Cocina (KDS)', icon: Flame },
   { to: '/barra', label: 'Barra', icon: Wine },
   { to: '/carta-web', label: 'Web Clientes', icon: Globe },
-  { to: '/compras', label: 'Compras & Albaranes', icon: Package },
-  { to: '/facturacion', label: 'Facturas & Caja', icon: FileText },
-  { to: '/catalogo', label: 'Artículos & Familias', icon: BookOpen },
-  { to: '/directorio', label: 'Directorio & Config', icon: Users },
+  { to: '/compras', label: 'Compras y Albaranes', icon: Package },
+  { to: '/facturacion', label: 'Facturas y Caja', icon: FileText },
+  { to: '/catalogo', label: 'Artículos y Familias', icon: BookOpen },
+  { to: '/directorio', label: 'Directorio y Config', icon: Users },
 ];
 
 export const Layout: React.FC = () => {
-  const { empleado, setEmpleado, resumen, config, showToast } = useApp();
+  const { empleado, setEmpleado, logout, timeoutMinutos, segundosRestantes, resumen, config, showToast } = useApp();
   const [pinModal, setPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -87,7 +87,7 @@ export const Layout: React.FC = () => {
           ))}
         </nav>
 
-        <div className="p-3 border-t border-slate-800">
+        <div className="p-3 border-t border-slate-800 space-y-2">
           <button
             onClick={() => setPinModal(true)}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl bg-slate-800/70 hover:bg-slate-800 text-left transition"
@@ -98,6 +98,20 @@ export const Layout: React.FC = () => {
               <div className="text-[11px] text-slate-400 uppercase">{empleado?.rol || 'Cambiar PIN'}</div>
             </div>
           </button>
+          <div className="flex items-center justify-between px-2 text-[11px] text-slate-400">
+            <span className="flex items-center gap-1" title="Cierre automático por inactividad">
+              <Clock className="w-3 h-3 text-slate-500" />
+              {segundosRestantes !== null
+                ? `${Math.floor(segundosRestantes / 60)}m ${String(segundosRestantes % 60).padStart(2, '0')}s`
+                : `${timeoutMinutos} min`}
+            </span>
+            <button
+              onClick={() => logout('Sesión cerrada correctamente')}
+              className="flex items-center gap-1 text-red-400 hover:text-red-300 font-semibold"
+            >
+              <LogOut className="w-3 h-3" /> Salir
+            </button>
+          </div>
         </div>
       </aside>
 
