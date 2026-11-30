@@ -28,7 +28,7 @@ export const LoginScreen: React.FC<{ onClienteWeb?: () => void }> = ({ onCliente
     <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-6 md:p-8 shadow-2xl space-y-6">
         <div className="text-center space-y-2">
-          <img src="./logo.svg" alt="moratalla-murcia.com Restaurante y Bar" className="h-16 mx-auto" />
+          <img src={config?.logo_url || './logo-moratalla-restaurante.jpg'} alt="moratalla-murcia.com Restaurante y Bar" className="w-24 h-24 rounded-2xl mx-auto object-cover shadow-lg border border-orange-500/40" />
           <h1 className="text-lg font-bold text-white">{config?.nombre_local || 'Restaurante y Bar Moratalla'}</h1>
           <p className="text-xs text-slate-400">
             Acceso restringido. Identifícate con tus credenciales de usuario.
