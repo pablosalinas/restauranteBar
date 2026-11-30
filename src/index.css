@@ -6,6 +6,26 @@
   --color-morning-glow: #0EA5E9;
   --color-morning-glow-soft: #E0F2FE;
   --color-morning-glow-deep: #0284C7;
+  --font-sans-custom: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-display-custom: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
+}
+
+@layer base {
+  html, body {
+    font-family: var(--font-sans-custom);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3, .font-black {
+    font-family: var(--font-display-custom);
+    letter-spacing: -0.02em;
+  }
+
+  td, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 @layer utilities {
