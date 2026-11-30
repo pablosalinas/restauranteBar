@@ -13,6 +13,7 @@ import { ComprasPage } from './pages/ComprasPage';
 import { FacturacionPage } from './pages/FacturacionPage';
 import { CatalogoPage } from './pages/CatalogoPage';
 import { DirectorioPage } from './pages/DirectorioPage';
+import { SaasGestionPage } from './pages/SaasGestionPage';
 import { tieneAcceso } from './utils/permisos';
 
 const RequirePerm: React.FC<{ permKey: string; children: React.ReactNode }> = ({ permKey, children }) => {
@@ -67,6 +68,7 @@ const AppRoutes: React.FC = () => {
           <Route path="facturacion" element={<RequirePerm permKey="facturacion"><FacturacionPage /></RequirePerm>} />
           <Route path="catalogo" element={<RequirePerm permKey="catalogo"><CatalogoPage /></RequirePerm>} />
           <Route path="directorio" element={<RequirePerm permKey="directorio"><DirectorioPage /></RequirePerm>} />
+          <Route path="saas" element={<SaasGestionPage />} />
         </Route>
       </Routes>
     </HashRouter>

@@ -1,12 +1,14 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { api } from '../services/api';
-import { Configuracion, DashboardResumen, Empleado, RolEmpleado, SerieDocumento } from '../types';
+import { Configuracion, DashboardResumen, Empleado, RolEmpleado, SaasEstadoEmpresa, SerieDocumento } from '../types';
 
 interface AppContextType {
   empleado: Empleado | null;
   setEmpleado: (e: Empleado | null) => void;
   empresaId: number;
   setEmpresaId: (id: number) => void;
+  saasEstado: SaasEstadoEmpresa | null;
+  soloConsulta: boolean;
   logout: (motivo?: string) => void;
   timeoutMinutos: number;
   segundosRestantes: number | null;
@@ -49,6 +51,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [config, setConfig] = useState<Configuracion | null>(null);
   const [series, setSeries] = useState<SerieDocumento[]>([]);
   const [resumen, setResumen] = useState<DashboardResumen | null>(null);
+  const [saasEstado, setSaasEstado] = useState<SaasEstadoEmpresa | null>(null);
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
   const [segundosRestantes, setSegundosRestantes] = useState<number | null>(null);
   const lastActivityRef = useRef<number>(Number(localStorage.getItem('rb_last_activity') || Date.now()));
@@ -101,14 +104,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const refreshGlobal = useCallback(async () => {
     try {
-      const [cfg, ser, res] = await Promise.all([
+      const [cfg, ser, res, st] = await Promise.all([
         api.get<Configuracion>('/configuracion'),
         api.get<SerieDocumento[]>('/series'),
         api.get<DashboardResumen>('/dashboard'),
+        api.get<SaasEstadoEmpresa>('/saas/estado-empresa'),
       ]);
       setConfig(cfg);
       setSeries(ser);
       setResumen(res);
+      setSaasEstado(st);
     } catch {
       // Silencioso en polling
     }
@@ -149,6 +154,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [empleado, timeoutMinutos, logout]);
 
+  const soloConsulta = Boolean(saasEstado?.demo_expirada && empleado?.rol !== 'superusuario');
+
   return (
     <AppContext.Provider
       value={{
@@ -156,6 +163,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setEmpleado,
         empresaId,
         setEmpresaId,
+        saasEstado,
+        soloConsulta,
         logout,
         timeoutMinutos,
         segundosRestantes,

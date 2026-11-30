@@ -45,6 +45,13 @@ function crud_list(PDO $pdo, string $table, string $orderBy = 'id DESC'): array 
     return $pdo->query("SELECT * FROM {$table} WHERE activo = 1 ORDER BY {$orderBy}")->fetchAll();
 }
 
+function recalc_saas_log(PDO $pdo, int $logId): void {
+    $base = (float)$pdo->query("SELECT COALESCE(SUM(subtotal),0) FROM saas_log_lineas WHERE log_id = {$logId} AND activo = 1")->fetchColumn();
+    $ivaPct = (float)($pdo->query("SELECT iva_pct FROM saas_logs_facturacion WHERE id = {$logId}")->fetchColumn() ?: 21);
+    $tot = round($base * (1 + $ivaPct / 100), 2);
+    $pdo->prepare("UPDATE saas_logs_facturacion SET importe_base = ?, total = ? WHERE id = ?")->execute([round($base, 2), $tot, $logId]);
+}
+
 function soft_delete(PDO $pdo, string $table, int $id): void {
     $pdo->prepare("UPDATE {$table} SET activo = 0 WHERE id = ?")->execute([$id]);
     json_res(['ok' => true, 'id' => $id]);
@@ -98,6 +105,27 @@ function verify_captcha(array $body): bool {
     return hash_equals($expectedTok, $tok) && ((int)$ans === ($a + $b));
 }
 
+function get_saas_estado(PDO $pdo, int $empresaId): array {
+    $stmt = $pdo->prepare("SELECT * FROM saas_suscripciones WHERE empresa_id = ? AND activo = 1 ORDER BY id DESC LIMIT 1");
+    $stmt->execute([$empresaId]);
+    $sub = $stmt->fetch();
+    if (!$sub) {
+        return ['modo' => 'operativo', 'demo_expirada' => false, 'dias_restantes' => 999, 'fecha_fin_demo' => ''];
+    }
+    if ($sub['modo'] === 'operativo') {
+        return ['modo' => 'operativo', 'demo_expirada' => false, 'dias_restantes' => 999, 'fecha_fin_demo' => ''];
+    }
+    $hoy = date('Y-m-d');
+    $fin = $sub['fecha_fin_demo'] ?: $hoy;
+    $diff = (int)floor((strtotime($fin) - strtotime($hoy)) / 86400);
+    return [
+        'modo' => 'demo',
+        'demo_expirada' => ($hoy > $fin),
+        'dias_restantes' => max(0, $diff),
+        'fecha_fin_demo' => $fin,
+    ];
+}
+
 try {
     $pdo = get_db();
 
@@ -107,6 +135,20 @@ try {
 
     if ($path === '/auth/captcha' && $method === 'GET') {
         json_res(make_captcha());
+    }
+
+    if ($path === '/saas/estado-empresa' && $method === 'GET') {
+        json_res(get_saas_estado($pdo, $empresaId));
+    }
+
+    // Bloqueo estricto en modo prueba expirado (solo consulta visual para no-superusuarios)
+    $isAuthRoute = in_array($path, ['/empleados/login', '/clientes/login'], true);
+    $isSaasRoute = str_starts_with($path, '/saas');
+    if (in_array($method, ['POST', 'PUT'], true) && !$isAuthRoute && !$isSaasRoute && $callerRole !== 'superusuario') {
+        $st = get_saas_estado($pdo, $empresaId);
+        if ($st['demo_expirada']) {
+            json_res(['error' => 'Periodo de prueba (DEMO) finalizado. Modo SOLO CONSULTA VISUAL.'], 403);
+        }
     }
 
     // --- EMPRESAS ---
@@ -761,6 +803,134 @@ try {
             json_res(['ok' => true]);
         }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'sugerencias_compra', $id);
+    }
+
+    // --- MÓDULO SAAS (SOLO SUPERSUPERUSUARIO) ---
+    if ($path === '/saas/tarifas') {
+        if ($method === 'GET') json_res(crud_list($pdo, 'saas_tarifas', 'id ASC'));
+        if ($method === 'POST') {
+            $stmt = $pdo->prepare("INSERT INTO saas_tarifas (nombre, descripcion, precio_mensual, dias_demo_defecto, perfil_id) VALUES (?, ?, ?, ?, ?)");
+            $stmt->execute([$body['nombre'], $body['descripcion'] ?? '', (float)($body['precio_mensual'] ?? 0), (int)($body['dias_demo_defecto'] ?? 15), $body['perfil_id'] ?? null]);
+            json_res(['id' => (int)$pdo->lastInsertId()], 201);
+        }
+    }
+    if (preg_match('#^/saas/tarifas/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $pdo->prepare("UPDATE saas_tarifas SET nombre=?, descripcion=?, precio_mensual=?, dias_demo_defecto=?, perfil_id=? WHERE id=?")
+                ->execute([$body['nombre'], $body['descripcion'] ?? '', (float)$body['precio_mensual'], (int)$body['dias_demo_defecto'], $body['perfil_id'] ?? null, $id]);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'saas_tarifas', $id);
+    }
+
+    if ($path === '/saas/clientes') {
+        if ($method === 'GET') json_res(crud_list($pdo, 'saas_clientes', 'nombre ASC'));
+        if ($method === 'POST') { $id = upsert_entity($pdo, 'saas_clientes', $body); json_res(['id' => $id], 201); }
+    }
+    if (preg_match('#^/saas/clientes/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') { upsert_entity($pdo, 'saas_clientes', $body, [], $id); json_res(['ok' => true]); }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'saas_clientes', $id);
+    }
+
+    if ($path === '/saas/suscripciones') {
+        if ($method === 'GET') {
+            $rows = $pdo->query("
+                SELECT s.*, c.nombre as saas_cliente_nombre, e.nombre as empresa_nombre, t.nombre as tarifa_nombre
+                FROM saas_suscripciones s
+                LEFT JOIN saas_clientes c ON s.saas_cliente_id = c.id
+                LEFT JOIN empresas e ON s.empresa_id = e.id
+                LEFT JOIN saas_tarifas t ON s.tarifa_id = t.id
+                WHERE s.activo = 1 ORDER BY s.id DESC
+            ")->fetchAll();
+            json_res($rows);
+        }
+        if ($method === 'POST') {
+            $dias = (int)($body['dias_prueba'] ?? 15);
+            $hoy = date('Y-m-d');
+            $finDemo = $body['fecha_fin_demo'] ?? date('Y-m-d', strtotime("+{$dias} days"));
+            $proxRen = $body['fecha_proxima_renovacion'] ?? date('Y-m-d', strtotime('+1 month'));
+            $precio = (float)($body['precio_mensual'] ?? 0);
+            if ($precio <= 0 && !empty($body['tarifa_id'])) {
+                $precio = (float)$pdo->query("SELECT precio_mensual FROM saas_tarifas WHERE id = " . (int)$body['tarifa_id'])->fetchColumn();
+            }
+            $stmt = $pdo->prepare("INSERT INTO saas_suscripciones (saas_cliente_id, empresa_id, tarifa_id, modo, precio_mensual, periodicidad, dias_prueba, fecha_inicio_demo, fecha_fin_demo, fecha_proxima_renovacion, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'activo')");
+            $stmt->execute([(int)$body['saas_cliente_id'], (int)$body['empresa_id'], $body['tarifa_id'] ?? null, $body['modo'] ?? 'demo', $precio, $body['periodicidad'] ?? 'mensual', $dias, $hoy, $finDemo, $proxRen]);
+            json_res(['id' => (int)$pdo->lastInsertId()], 201);
+        }
+    }
+    if (preg_match('#^/saas/suscripciones/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $precio = (float)($body['precio_mensual'] ?? 0);
+            if (($body['modo'] ?? '') === 'operativo' && $precio <= 0 && !empty($body['tarifa_id'])) {
+                $precio = (float)$pdo->query("SELECT precio_mensual FROM saas_tarifas WHERE id = " . (int)$body['tarifa_id'])->fetchColumn();
+            }
+            $pdo->prepare("UPDATE saas_suscripciones SET tarifa_id=?, modo=?, precio_mensual=?, periodicidad=?, dias_prueba=?, fecha_fin_demo=?, fecha_proxima_renovacion=?, estado=? WHERE id=?")
+                ->execute([$body['tarifa_id'] ?? null, $body['modo'], $precio, $body['periodicidad'], (int)$body['dias_prueba'], $body['fecha_fin_demo'], $body['fecha_proxima_renovacion'], $body['estado'] ?? 'activo', $id]);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'saas_suscripciones', $id);
+    }
+
+    if ($path === '/saas/logs') {
+        if ($method === 'GET') {
+            $logs = crud_list($pdo, 'saas_logs_facturacion', 'id DESC');
+            $stmtL = $pdo->prepare("SELECT * FROM saas_log_lineas WHERE log_id = ? AND activo = 1 ORDER BY id ASC");
+            foreach ($logs as &$l) { $stmtL->execute([$l['id']]); $l['lineas'] = $stmtL->fetchAll(); }
+            json_res($logs);
+        }
+    }
+    if ($path === '/saas/simular-renovaciones' && $method === 'POST') {
+        $subs = $pdo->query("SELECT s.*, c.nombre as cli_nombre, e.nombre as emp_nombre FROM saas_suscripciones s LEFT JOIN saas_clientes c ON s.saas_cliente_id = c.id LEFT JOIN empresas e ON s.empresa_id = e.id WHERE s.activo = 1 AND s.modo = 'operativo'")->fetchAll();
+        $generados = 0;
+        $mult = ['mensual' => 1, 'trimestral' => 3, 'semestral' => 6, 'anual' => 12];
+        foreach ($subs as $s) {
+            $meses = $mult[$s['periodicidad']] ?? 1;
+            $base = round((float)$s['precio_mensual'] * $meses, 2);
+            $iva = 21.0;
+            $tot = round($base * (1 + $iva / 100), 2);
+            $periodo = "Cuota {$s['periodicidad']} ({$s['fecha_proxima_renovacion']})";
+            $pdo->prepare("INSERT INTO saas_logs_facturacion (suscripcion_id, saas_cliente_id, saas_cliente_nombre, empresa_id, empresa_nombre, periodo_texto, periodicidad, importe_base, iva_pct, total, estado, fecha_generacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'borrador_simulado', ?)")
+                ->execute([$s['id'], $s['saas_cliente_id'], $s['cli_nombre'] ?? '', $s['empresa_id'], $s['emp_nombre'] ?? '', $periodo, $s['periodicidad'], $base, $iva, $tot, date('Y-m-d H:i')]);
+            $logId = (int)$pdo->lastInsertId();
+            $pdo->prepare("INSERT INTO saas_log_lineas (log_id, concepto, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?)")
+                ->execute([$logId, "Suscripción {$s['emp_nombre']} ({$s['periodicidad']})", $meses, (float)$s['precio_mensual'], $base]);
+            $generados++;
+        }
+        json_res(['ok' => true, 'generados' => $generados]);
+    }
+    if (preg_match('#^/saas/logs/(\d+)/lineas$#', $path, $m) && $method === 'POST') {
+        $logId = (int)$m[1];
+        $cant = (float)($body['cantidad'] ?? 1);
+        $pu = (float)($body['precio_unitario'] ?? 0);
+        $sub = round($cant * $pu, 2);
+        $pdo->prepare("INSERT INTO saas_log_lineas (log_id, concepto, cantidad, precio_unitario, subtotal) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$logId, $body['concepto'], $cant, $pu, $sub]);
+        recalc_saas_log($pdo, $logId);
+        json_res(['ok' => true], 201);
+    }
+    if (preg_match('#^/saas/logs/lineas/(\d+)$#', $path, $m) && $method === 'POST' && ($body['_action'] ?? '') === 'delete') {
+        $lid = (int)$m[1];
+        $logId = (int)$pdo->query("SELECT log_id FROM saas_log_lineas WHERE id = {$lid}")->fetchColumn();
+        $pdo->prepare("UPDATE saas_log_lineas SET activo = 0 WHERE id = ?")->execute([$lid]);
+        if ($logId) recalc_saas_log($pdo, $logId);
+        json_res(['ok' => true]);
+    }
+    if (preg_match('#^/saas/logs/(\d+)/validar$#', $path, $m) && $method === 'POST') {
+        $pdo->prepare("UPDATE saas_logs_facturacion SET estado = 'validado' WHERE id = ?")->execute([(int)$m[1]]);
+        json_res(['ok' => true]);
+    }
+    if (preg_match('#^/saas/logs/(\d+)/facturar$#', $path, $m) && $method === 'POST') {
+        $logId = (int)$m[1];
+        $serieId = (int)$pdo->query("SELECT id FROM series_documentos WHERE tipo = 'FACTURA_SAAS' AND activo = 1 LIMIT 1")->fetchColumn();
+        $num = $serieId ? next_serie_number($pdo, $serieId) : ('FS-2026-' . str_pad((string)$logId, 4, '0', STR_PAD_LEFT));
+        $pdo->prepare("UPDATE saas_logs_facturacion SET estado = 'facturado', numero_factura = ? WHERE id = ?")->execute([$num, $logId]);
+        json_res(['ok' => true, 'numero_factura' => $num]);
+    }
+    if (preg_match('#^/saas/logs/(\d+)$#', $path, $m) && $method === 'POST' && ($body['_action'] ?? '') === 'delete') {
+        soft_delete($pdo, 'saas_logs_facturacion', (int)$m[1]);
     }
 
     json_res(['error' => 'Ruta no encontrada: ' . $path], 404);

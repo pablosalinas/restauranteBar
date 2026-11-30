@@ -325,6 +325,77 @@ export interface SugerenciaCompra {
   activo: number;
 }
 
+export interface SaasTarifa {
+  id: number;
+  nombre: string;
+  descripcion: string;
+  precio_mensual: number;
+  dias_demo_defecto: number;
+  perfil_id?: number | null;
+  activo: number;
+}
+
+export interface SaasCliente extends DatosFiscalesContacto {
+  id: number;
+  activo: number;
+}
+
+export interface SaasSuscripcion {
+  id: number;
+  saas_cliente_id: number;
+  saas_cliente_nombre?: string;
+  empresa_id: number;
+  empresa_nombre?: string;
+  tarifa_id: number | null;
+  tarifa_nombre?: string;
+  modo: 'demo' | 'operativo';
+  precio_mensual: number;
+  periodicidad: 'mensual' | 'trimestral' | 'semestral' | 'anual';
+  dias_prueba: number;
+  fecha_inicio_demo: string;
+  fecha_fin_demo: string;
+  fecha_proxima_renovacion: string;
+  estado: 'activo' | 'demo_expirada' | 'suspendido';
+  activo: number;
+}
+
+export interface SaasLogLinea {
+  id?: number;
+  log_id?: number;
+  concepto: string;
+  cantidad: number;
+  precio_unitario: number;
+  subtotal: number;
+  activo?: number;
+}
+
+export interface SaasLogFacturacion {
+  id: number;
+  suscripcion_id: number;
+  saas_cliente_id: number;
+  saas_cliente_nombre: string;
+  empresa_id: number;
+  empresa_nombre: string;
+  periodo_texto: string;
+  periodicidad: string;
+  importe_base: number;
+  iva_pct: number;
+  total: number;
+  estado: 'borrador_simulado' | 'validado' | 'facturado' | 'descartado';
+  numero_factura: string;
+  fecha_generacion: string;
+  notas: string;
+  lineas: SaasLogLinea[];
+  activo: number;
+}
+
+export interface SaasEstadoEmpresa {
+  modo: 'operativo' | 'demo';
+  demo_expirada: boolean;
+  dias_restantes: number;
+  fecha_fin_demo: string;
+}
+
 export interface DashboardResumen {
   ventas_hoy: number;
   tickets_hoy: number;

@@ -328,6 +328,81 @@ function init_schema(PDO $pdo): void {
             fecha TEXT NOT NULL,
             activo INTEGER NOT NULL DEFAULT 1
         );
+
+        CREATE TABLE IF NOT EXISTS saas_tarifas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            descripcion TEXT NOT NULL DEFAULT '',
+            precio_mensual REAL NOT NULL DEFAULT 49,
+            dias_demo_defecto INTEGER NOT NULL DEFAULT 15,
+            perfil_id INTEGER,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS saas_clientes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            nombre_fiscal TEXT NOT NULL DEFAULT '',
+            nif TEXT NOT NULL DEFAULT '',
+            direccion TEXT NOT NULL DEFAULT '',
+            codigo_postal TEXT NOT NULL DEFAULT '',
+            poblacion TEXT NOT NULL DEFAULT '',
+            provincia TEXT NOT NULL DEFAULT '',
+            pais TEXT NOT NULL DEFAULT 'España',
+            telefono TEXT NOT NULL DEFAULT '',
+            movil TEXT NOT NULL DEFAULT '',
+            email TEXT NOT NULL DEFAULT '',
+            web TEXT NOT NULL DEFAULT '',
+            apartado_correos TEXT NOT NULL DEFAULT '',
+            iban TEXT NOT NULL DEFAULT '',
+            notas TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS saas_suscripciones (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            saas_cliente_id INTEGER NOT NULL,
+            empresa_id INTEGER NOT NULL,
+            tarifa_id INTEGER,
+            modo TEXT NOT NULL DEFAULT 'demo',
+            precio_mensual REAL NOT NULL DEFAULT 0,
+            periodicidad TEXT NOT NULL DEFAULT 'mensual',
+            dias_prueba INTEGER NOT NULL DEFAULT 15,
+            fecha_inicio_demo TEXT NOT NULL DEFAULT '',
+            fecha_fin_demo TEXT NOT NULL DEFAULT '',
+            fecha_proxima_renovacion TEXT NOT NULL DEFAULT '',
+            estado TEXT NOT NULL DEFAULT 'activo',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS saas_logs_facturacion (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            suscripcion_id INTEGER NOT NULL,
+            saas_cliente_id INTEGER NOT NULL,
+            saas_cliente_nombre TEXT NOT NULL DEFAULT '',
+            empresa_id INTEGER NOT NULL,
+            empresa_nombre TEXT NOT NULL DEFAULT '',
+            periodo_texto TEXT NOT NULL DEFAULT '',
+            periodicidad TEXT NOT NULL DEFAULT 'mensual',
+            importe_base REAL NOT NULL DEFAULT 0,
+            iva_pct REAL NOT NULL DEFAULT 21,
+            total REAL NOT NULL DEFAULT 0,
+            estado TEXT NOT NULL DEFAULT 'borrador_simulado',
+            numero_factura TEXT NOT NULL DEFAULT '',
+            fecha_generacion TEXT NOT NULL,
+            notas TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS saas_log_lineas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            log_id INTEGER NOT NULL,
+            concepto TEXT NOT NULL,
+            cantidad REAL NOT NULL DEFAULT 1,
+            precio_unitario REAL NOT NULL DEFAULT 0,
+            subtotal REAL NOT NULL DEFAULT 0,
+            activo INTEGER NOT NULL DEFAULT 1
+        );
     ");
 
     // Migraciones estrictamente aditivas para bases de datos ya existentes en producción
@@ -402,6 +477,16 @@ function init_schema(PDO $pdo): void {
         $raw = ($cli['pin_web'] !== '' && $cli['pin_web'] !== '***') ? $cli['pin_web'] : '1234';
         $h = password_hash($raw, PASSWORD_BCRYPT);
         $pdo->prepare("UPDATE clientes SET pin_hash = ?, pin_web = '***' WHERE id = ?")->execute([$h, $cli['id']]);
+    }
+
+    if ((int)$pdo->query("SELECT COUNT(*) FROM saas_tarifas WHERE activo = 1")->fetchColumn() === 0) {
+        $pdo->prepare("INSERT INTO saas_tarifas (nombre, descripcion, precio_mensual, dias_demo_defecto, perfil_id) VALUES (?, ?, ?, ?, ?)")
+            ->execute(['Plan Bar Básico', 'TPV, Comandas, Barra y Plano', 39.00, 15, 2]);
+        $pdo->prepare("INSERT INTO saas_tarifas (nombre, descripcion, precio_mensual, dias_demo_defecto, perfil_id) VALUES (?, ?, ?, ?, ?)")
+            ->execute(['Plan Restaurante Completo', 'TPV, Cocina KDS, Compras, VERI*FACTU y Carta Web', 69.00, 15, 1]);
+    }
+    if ((int)$pdo->query("SELECT COUNT(*) FROM series_documentos WHERE tipo = 'FACTURA_SAAS' AND activo = 1")->fetchColumn() === 0) {
+        $pdo->prepare("INSERT INTO series_documentos (tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES ('FACTURA_SAAS', 'FS-2026-', 'Facturas Cuotas SaaS Plataforma', 0, 1)")->execute();
     }
 }
 

@@ -9,7 +9,7 @@ interface Props {
 }
 
 export const PrintModal: React.FC<Props> = ({ doc, onClose }) => {
-  const { config } = useApp();
+  const { config, soloConsulta } = useApp();
   const isFactura = doc.tipo === 'FACTURA_VENTA';
 
   return (
@@ -20,12 +20,16 @@ export const PrintModal: React.FC<Props> = ({ doc, onClose }) => {
             Vista Previa de {isFactura ? 'Factura' : 'Ticket'} — {doc.numero_completo}
           </h3>
           <div className="flex items-center gap-2">
-            <button
-              onClick={() => window.print()}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm"
-            >
-              <Printer className="w-4 h-4" /> Imprimir
-            </button>
+            {soloConsulta ? (
+              <span className="text-xs text-red-400 font-bold">Demo finalizada: impresión deshabilitada</span>
+            ) : (
+              <button
+                onClick={() => window.print()}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm"
+              >
+                <Printer className="w-4 h-4" /> Imprimir
+              </button>
+            )}
             <button onClick={onClose} className="p-2 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
           </div>
         </div>

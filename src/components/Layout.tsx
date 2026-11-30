@@ -24,7 +24,7 @@ const NAV_ITEMS = [
 ];
 
 export const Layout: React.FC = () => {
-  const { empleado, setEmpleado, logout, timeoutMinutos, segundosRestantes, resumen, config, showToast } = useApp();
+  const { empleado, setEmpleado, logout, timeoutMinutos, segundosRestantes, resumen, config, saasEstado, soloConsulta, showToast } = useApp();
   const [pinModal, setPinModal] = useState(false);
   const [pinInput, setPinInput] = useState('');
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -92,6 +92,21 @@ export const Layout: React.FC = () => {
               )}
             </NavLink>
           ))}
+          {empleado?.rol === 'superusuario' && (
+            <NavLink
+              to="/saas"
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors border ${
+                  isActive
+                    ? 'bg-orange-600 border-orange-500 text-white'
+                    : 'bg-slate-950/60 border-orange-500/30 text-orange-300 hover:bg-slate-800'
+                }`
+              }
+            >
+              <Package className="w-4 h-4 shrink-0" />
+              <span className="truncate">Gestión Comercial SaaS</span>
+            </NavLink>
+          )}
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-2">
@@ -163,12 +178,36 @@ export const Layout: React.FC = () => {
                 <span className="truncate">{item.label}</span>
               </NavLink>
             ))}
+            {empleado?.rol === 'superusuario' && (
+              <NavLink
+                to="/saas"
+                onClick={() => setMobileMenu(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 p-3 rounded-xl text-sm font-medium border col-span-2 ${
+                    isActive ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-orange-500/40 text-orange-300'
+                  }`
+                }
+              >
+                <Package className="w-4 h-4 shrink-0" />
+                <span className="truncate">Gestión Comercial SaaS</span>
+              </NavLink>
+            )}
           </div>
         </div>
       )}
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 pb-20 md:pb-6 overflow-x-hidden">
+        {soloConsulta && (
+          <div className="bg-red-950/90 border-b border-red-500/50 px-4 py-2.5 text-center text-xs font-bold text-red-200">
+            PERIODO DE PRUEBA (DEMO) FINALIZADO ({saasEstado?.fecha_fin_demo}) — Modo SOLO CONSULTA VISUAL. No se permite guardar, modificar, borrar ni imprimir.
+          </div>
+        )}
+        {!soloConsulta && saasEstado?.modo === 'demo' && (
+          <div className="bg-amber-950/70 border-b border-amber-500/40 px-4 py-1.5 text-center text-[11px] font-semibold text-amber-200">
+            Modo Prueba (DEMO): {saasEstado.dias_restantes} días restantes (hasta {saasEstado.fecha_fin_demo}).
+          </div>
+        )}
         <Outlet />
       </main>
 

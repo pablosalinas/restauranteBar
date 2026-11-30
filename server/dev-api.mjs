@@ -164,6 +164,14 @@ function initialData() {
       { id: 1, origen: 'cocina', articulo_id: 8, articulo_nombre: 'Chuletas de Cordero Segureño', cantidad_sugerida: 15, prioridad: 'alta', motivo: 'Stock bajo (3 raciones) antes del fin de semana', empleado_nombre: 'Carlos (Cocina)', estado: 'pendiente', fecha: new Date().toISOString().slice(0, 16).replace('T', ' '), activo: 1 }
     ],
     pagos_pasarela: [],
+    saas_tarifas: [
+      { id: 1, nombre: 'Plan Bar Básico', descripcion: 'TPV, Comandas, Barra y Plano', precio_mensual: 39, dias_demo_defecto: 15, perfil_id: 2, activo: 1 },
+      { id: 2, nombre: 'Plan Restaurante Completo', descripcion: 'TPV, Cocina KDS, Compras, VERI*FACTU y Carta Web', precio_mensual: 69, dias_demo_defecto: 15, perfil_id: 1, activo: 1 },
+    ],
+    saas_clientes: [],
+    saas_suscripciones: [],
+    saas_logs_facturacion: [],
+    saas_log_lineas: [],
   };
 }
 
@@ -254,8 +262,22 @@ const server = http.createServer(async (req, res) => {
   const callerRole = String(req.headers['x-user-role'] || '').toLowerCase();
   const body = await readBody(req);
   const db = loadDB();
-  if (!db.empresas) db.empresas = [{ id: 1, nombre: 'Restaurante & Bar Moratalla S.L.', cif: 'B30123456', activo: 1 }];
+  if (!db.empresas) db.empresas = [{ id: 1, nombre: 'Restaurante y Bar Moratalla', cif: 'B30123456', activo: 1 }];
   if (!db.configuracion_por_empresa) db.configuracion_por_empresa = {};
+  if (!db.saas_tarifas) db.saas_tarifas = [];
+  if (!db.saas_clientes) db.saas_clientes = [];
+  if (!db.saas_suscripciones) db.saas_suscripciones = [];
+  if (!db.saas_logs_facturacion) db.saas_logs_facturacion = [];
+  if (!db.saas_log_lineas) db.saas_log_lineas = [];
+
+  const getSaasEstado = () => {
+    const sub = db.saas_suscripciones.filter((s) => s.empresa_id === Number(empresaId) && s.activo === 1).slice(-1)[0];
+    if (!sub || sub.modo === 'operativo') return { modo: 'operativo', demo_expirada: false, dias_restantes: 999, fecha_fin_demo: '' };
+    const hoy = new Date().toISOString().slice(0, 10);
+    const fin = sub.fecha_fin_demo || hoy;
+    const diff = Math.floor((new Date(fin).getTime() - new Date(hoy).getTime()) / 86400000);
+    return { modo: 'demo', demo_expirada: hoy > fin, dias_restantes: Math.max(0, diff), fecha_fin_demo: fin };
+  };
 
   const send = (data, code = 200) => {
     res.writeHead(code);
@@ -265,6 +287,11 @@ const server = http.createServer(async (req, res) => {
   try {
     if (route === '/health') return send({ ok: true, engine: 'node-dev', time: new Date().toISOString() });
     if (route === '/auth/captcha' && method === 'GET') return send(makeCaptcha());
+    if (route === '/saas/estado-empresa' && method === 'GET') return send(getSaasEstado());
+
+    if (['POST', 'PUT'].includes(method) && !['/empleados/login', '/clientes/login'].includes(route) && !route.startsWith('/saas') && callerRole !== 'superusuario') {
+      if (getSaasEstado().demo_expirada) return send({ error: 'Periodo de prueba (DEMO) finalizado. Modo SOLO CONSULTA VISUAL.' }, 403);
+    }
 
     if (route === '/empresas') {
       if (method === 'GET') return send(db.empresas.filter((x) => x.activo === 1));
@@ -449,6 +476,8 @@ const server = http.createServer(async (req, res) => {
       ['empleados', '/empleados'],
       ['perfiles', '/perfiles'],
       ['sugerencias_compra', '/sugerencias-compra'],
+      ['saas_tarifas', '/saas/tarifas'],
+      ['saas_clientes', '/saas/clientes'],
     ]) {
       if (simpleCrud(key, r) !== false) return;
     }
@@ -716,6 +745,115 @@ const server = http.createServer(async (req, res) => {
       if (f) f.estado_pago = body.estado_pago;
       saveDB(db);
       return send({ ok: true });
+    }
+
+    if (route === '/saas/suscripciones') {
+      if (method === 'GET') {
+        const list = db.saas_suscripciones.filter((s) => s.activo === 1).map((s) => ({
+          ...s,
+          saas_cliente_nombre: db.saas_clientes.find((c) => c.id === s.saas_cliente_id)?.nombre || '',
+          empresa_nombre: db.empresas.find((e) => e.id === s.empresa_id)?.nombre || '',
+          tarifa_nombre: db.saas_tarifas.find((t) => t.id === s.tarifa_id)?.nombre || '',
+        }));
+        return send(list);
+      }
+      if (method === 'POST') {
+        const dias = Number(body.dias_prueba ?? 15);
+        const hoy = new Date().toISOString().slice(0, 10);
+        const fin = body.fecha_fin_demo || new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10);
+        const prox = body.fecha_proxima_renovacion || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+        let precio = Number(body.precio_mensual || 0);
+        if (precio <= 0 && body.tarifa_id) precio = Number(db.saas_tarifas.find((t) => t.id === Number(body.tarifa_id))?.precio_mensual || 0);
+        const item = { id: nextId(db.saas_suscripciones), ...body, precio_mensual: precio, dias_prueba: dias, fecha_inicio_demo: hoy, fecha_fin_demo: fin, fecha_proxima_renovacion: prox, estado: 'activo', activo: 1 };
+        db.saas_suscripciones.push(item);
+        saveDB(db);
+        return send(item, 201);
+      }
+    }
+    const mSub = route.match(/^\/saas\/suscripciones\/(\d+)$/);
+    if (mSub) {
+      const idx = db.saas_suscripciones.findIndex((x) => x.id === Number(mSub[1]));
+      if (idx !== -1) {
+        if (method === 'PUT') {
+          let precio = Number(body.precio_mensual || 0);
+          if (body.modo === 'operativo' && precio <= 0 && body.tarifa_id) precio = Number(db.saas_tarifas.find((t) => t.id === Number(body.tarifa_id))?.precio_mensual || 0);
+          db.saas_suscripciones[idx] = { ...db.saas_suscripciones[idx], ...body, precio_mensual: precio };
+          saveDB(db);
+          return send({ ok: true });
+        }
+        if (method === 'POST' && body._action === 'delete') { db.saas_suscripciones[idx].activo = 0; saveDB(db); return send({ ok: true }); }
+      }
+    }
+
+    const recalcLog = (logId) => {
+      const log = db.saas_logs_facturacion.find((l) => l.id === logId);
+      if (!log) return;
+      const base = db.saas_log_lineas.filter((x) => x.log_id === logId && x.activo === 1).reduce((s, x) => s + x.subtotal, 0);
+      log.importe_base = Math.round(base * 100) / 100;
+      log.total = Math.round(base * (1 + (log.iva_pct || 21) / 100) * 100) / 100;
+    };
+
+    if (route === '/saas/logs' && method === 'GET') {
+      return send(db.saas_logs_facturacion.filter((l) => l.activo === 1).sort((a, b) => b.id - a.id).map((l) => ({
+        ...l,
+        lineas: db.saas_log_lineas.filter((x) => x.log_id === l.id && x.activo === 1),
+      })));
+    }
+    if (route === '/saas/simular-renovaciones' && method === 'POST') {
+      const mult = { mensual: 1, trimestral: 3, semestral: 6, anual: 12 };
+      let generados = 0;
+      for (const s of db.saas_suscripciones.filter((x) => x.activo === 1 && x.modo === 'operativo')) {
+        const meses = mult[s.periodicidad] || 1;
+        const base = Math.round(s.precio_mensual * meses * 100) / 100;
+        const tot = Math.round(base * 1.21 * 100) / 100;
+        const cliN = db.saas_clientes.find((c) => c.id === s.saas_cliente_id)?.nombre || '';
+        const empN = db.empresas.find((e) => e.id === s.empresa_id)?.nombre || '';
+        const logId = nextId(db.saas_logs_facturacion);
+        db.saas_logs_facturacion.push({
+          id: logId, suscripcion_id: s.id, saas_cliente_id: s.saas_cliente_id, saas_cliente_nombre: cliN,
+          empresa_id: s.empresa_id, empresa_nombre: empN, periodo_texto: `Cuota ${s.periodicidad} (${s.fecha_proxima_renovacion})`,
+          periodicidad: s.periodicidad, importe_base: base, iva_pct: 21, total: tot, estado: 'borrador_simulado',
+          numero_factura: '', fecha_generacion: nowStr(), notas: '', activo: 1,
+        });
+        db.saas_log_lineas.push({ id: nextId(db.saas_log_lineas), log_id: logId, concepto: `Suscripción ${empN} (${s.periodicidad})`, cantidad: meses, precio_unitario: s.precio_mensual, subtotal: base, activo: 1 });
+        generados++;
+      }
+      saveDB(db);
+      return send({ ok: true, generados });
+    }
+    const mLogLineas = route.match(/^\/saas\/logs\/(\d+)\/lineas$/);
+    if (mLogLineas && method === 'POST') {
+      const logId = Number(mLogLineas[1]);
+      const cant = Number(body.cantidad || 1), pu = Number(body.precio_unitario || 0);
+      db.saas_log_lineas.push({ id: nextId(db.saas_log_lineas), log_id: logId, concepto: body.concepto, cantidad: cant, precio_unitario: pu, subtotal: Math.round(cant * pu * 100) / 100, activo: 1 });
+      recalcLog(logId); saveDB(db); return send({ ok: true }, 201);
+    }
+    const mLogLinDel = route.match(/^\/saas\/logs\/lineas\/(\d+)$/);
+    if (mLogLinDel && method === 'POST' && body._action === 'delete') {
+      const lin = db.saas_log_lineas.find((x) => x.id === Number(mLogLinDel[1]));
+      if (lin) { lin.activo = 0; recalcLog(lin.log_id); saveDB(db); }
+      return send({ ok: true });
+    }
+    const mLogVal = route.match(/^\/saas\/logs\/(\d+)\/validar$/);
+    if (mLogVal && method === 'POST') {
+      const log = db.saas_logs_facturacion.find((x) => x.id === Number(mLogVal[1]));
+      if (log) log.estado = 'validado';
+      saveDB(db); return send({ ok: true });
+    }
+    const mLogFac = route.match(/^\/saas\/logs\/(\d+)\/facturar$/);
+    if (mLogFac && method === 'POST') {
+      const log = db.saas_logs_facturacion.find((x) => x.id === Number(mLogFac[1]));
+      if (log) {
+        log.estado = 'facturado';
+        log.numero_factura = `FS-2026-${String(log.id).padStart(4, '0')}`;
+      }
+      saveDB(db); return send({ ok: true, numero_factura: log?.numero_factura });
+    }
+    const mLogDel = route.match(/^\/saas\/logs\/(\d+)$/);
+    if (mLogDel && method === 'POST' && body._action === 'delete') {
+      const log = db.saas_logs_facturacion.find((x) => x.id === Number(mLogDel[1]));
+      if (log) log.activo = 0;
+      saveDB(db); return send({ ok: true });
     }
 
     send({ error: 'Ruta no encontrada: ' + route }, 404);
