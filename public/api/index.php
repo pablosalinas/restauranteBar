@@ -12,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 require_once __DIR__ . '/db.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
+$empresaId = max(1, (int)($_SERVER['HTTP_X_EMPRESA_ID'] ?? 1));
 $path = $_GET['route'] ?? '';
 if ($path === '') {
     $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -55,18 +56,39 @@ try {
         json_res(['ok' => true, 'engine' => 'php-sqlite', 'time' => date('c')]);
     }
 
-    // --- CONFIGURACION ---
+    // --- EMPRESAS ---
+    if ($path === '/empresas') {
+        if ($method === 'GET') json_res(crud_list($pdo, 'empresas', 'id ASC'));
+        if ($method === 'POST') {
+            $stmt = $pdo->prepare("INSERT INTO empresas (nombre, cif) VALUES (?, ?)");
+            $stmt->execute([$body['nombre'], $body['cif'] ?? '']);
+            $newId = (int)$pdo->lastInsertId();
+            // Inicializar configuración base para el nuevo restaurante
+            $baseCfg = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
+            $ins = $pdo->prepare("INSERT OR IGNORE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)");
+            foreach ($baseCfg as $r) {
+                $val = $r['clave'] === 'nombre_local' ? $body['nombre'] : ($r['clave'] === 'cif' ? ($body['cif'] ?? '') : $r['valor']);
+                $ins->execute([$newId, $r['clave'], $val]);
+            }
+            json_res(['id' => $newId, 'nombre' => $body['nombre'], 'cif' => $body['cif'] ?? '', 'activo' => 1], 201);
+        }
+    }
+
+    // --- CONFIGURACION POR EMPRESA/RESTAURANTE ---
     if ($path === '/configuracion') {
         if ($method === 'GET') {
-            $rows = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
+            $base = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
             $out = [];
-            foreach ($rows as $r) $out[$r['clave']] = $r['valor'];
+            foreach ($base as $r) $out[$r['clave']] = $r['valor'];
+            $stmt = $pdo->prepare("SELECT clave, valor FROM configuracion_empresa WHERE empresa_id = ?");
+            $stmt->execute([$empresaId]);
+            foreach ($stmt->fetchAll() as $r) $out[$r['clave']] = $r['valor'];
             $out['iva_defecto'] = (float)($out['iva_defecto'] ?? 10);
             json_res($out);
         }
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT OR REPLACE INTO configuracion (clave, valor) VALUES (?, ?)");
-            foreach ($body as $k => $v) $stmt->execute([$k, (string)$v]);
+            $stmt = $pdo->prepare("INSERT OR REPLACE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)");
+            foreach ($body as $k => $v) $stmt->execute([$empresaId, $k, (string)$v]);
             json_res(['ok' => true]);
         }
     }

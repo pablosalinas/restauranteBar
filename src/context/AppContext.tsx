@@ -5,6 +5,8 @@ import { Configuracion, DashboardResumen, Empleado, RolEmpleado, SerieDocumento 
 interface AppContextType {
   empleado: Empleado | null;
   setEmpleado: (e: Empleado | null) => void;
+  empresaId: number;
+  setEmpresaId: (id: number) => void;
   logout: (motivo?: string) => void;
   timeoutMinutos: number;
   segundosRestantes: number | null;
@@ -38,6 +40,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return null;
     }
   });
+  const [empresaId, setEmpresaIdState] = useState<number>(() => Number(localStorage.getItem('rb_empresa_id') || '1'));
   const [config, setConfig] = useState<Configuracion | null>(null);
   const [series, setSeries] = useState<SerieDocumento[]>([]);
   const [resumen, setResumen] = useState<DashboardResumen | null>(null);
@@ -74,6 +77,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       localStorage.removeItem('rb_last_activity');
       setSegundosRestantes(null);
     }
+  }, []);
+
+  const setEmpresaId = useCallback((id: number) => {
+    setEmpresaIdState(id);
+    localStorage.setItem('rb_empresa_id', String(id));
   }, []);
 
   const logout = useCallback(
@@ -139,6 +147,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       value={{
         empleado,
         setEmpleado,
+        empresaId,
+        setEmpresaId,
         logout,
         timeoutMinutos,
         segundosRestantes,

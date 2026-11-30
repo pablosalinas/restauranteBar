@@ -8,8 +8,15 @@ const buildUrl = (route: string) => {
 };
 
 async function request<T>(route: string, options?: RequestInit): Promise<T> {
+  const empresaId = localStorage.getItem('rb_empresa_id') || '1';
+  const ejercicioId = localStorage.getItem('rb_ejercicio_id') || '1';
   const res = await fetch(buildUrl(route), {
-    headers: { 'Content-Type': 'application/json', ...(options?.headers || {}) },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Empresa-Id': empresaId,
+      'X-Ejercicio-Id': ejercicioId,
+      ...(options?.headers || {}),
+    },
     ...options,
   });
   const data = await res.json().catch(() => ({}));

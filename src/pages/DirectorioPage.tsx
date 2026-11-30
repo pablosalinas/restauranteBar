@@ -8,7 +8,7 @@ import { createDefaultPermisos, EMPTY_PERMISO, MENU_TREE, tieneAcceso } from '..
 type Tab = 'clientes' | 'proveedores' | 'acreedores' | 'empleados' | 'perfiles' | 'series' | 'empresas' | 'config';
 
 export const DirectorioPage: React.FC = () => {
-  const { empleado, config, refreshGlobal, showToast } = useApp();
+  const { empleado, empresaId, setEmpresaId, config, refreshGlobal, showToast } = useApp();
   const esAdmin = empleado?.rol === 'superusuario' || empleado?.rol === 'admin';
   const [tab, setTab] = useState<Tab>('clientes');
 
@@ -44,15 +44,17 @@ export const DirectorioPage: React.FC = () => {
   const [serieDesc, setSerieDesc] = useState('');
 
   const cargar = async () => {
-    const [c, p, a, e, pf, s] = await Promise.all([
+    const [c, p, a, e, pf, s, emps] = await Promise.all([
       api.get<Cliente[]>('/clientes'),
       api.get<Proveedor[]>('/proveedores'),
       api.get<Acreedor[]>('/acreedores'),
       api.get<Empleado[]>('/empleados'),
       api.get<PerfilUsuario[]>('/perfiles'),
       api.get<SerieDocumento[]>('/series'),
+      api.get<Array<{ id: number; nombre: string; cif: string }>>('/empresas'),
     ]);
     setClientes(c); setProveedores(p); setAcreedores(a); setEmpleados(e); setPerfiles(pf); setSeries(s);
+    if (emps.length) setEmpresas(emps);
     if (pf.length && !perfilEdit) setNuevoPerfilId(pf[0].id);
     if (config) setCfgForm(config);
   };
@@ -86,14 +88,14 @@ export const DirectorioPage: React.FC = () => {
     showToast('Configuración general y VERI*FACTU guardada');
   };
 
-  const crearEmpresa = (e: React.FormEvent) => {
+  const crearEmpresa = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newEmpNombre) return;
-    const id = empresas.length + 1;
-    setEmpresas([...empresas, { id, nombre: newEmpNombre, cif: newEmpCif }]);
-    setEjercicios([...ejercicios, { id: ejercicios.length + 1, empresa_id: id, anio: 2026, nombre: 'Ejercicio 2026' }]);
+    const emp = await api.post<{ id: number; nombre: string; cif: string }>('/empresas', { nombre: newEmpNombre, cif: newEmpCif });
+    setEmpresas([...empresas, emp]);
+    setEjercicios([...ejercicios, { id: ejercicios.length + 1, empresa_id: emp.id, anio: 2026, nombre: 'Ejercicio 2026' }]);
     setNewEmpNombre(''); setNewEmpCif('');
-    showToast(`Empresa "${newEmpNombre}" creada con aislamiento independiente`);
+    showToast(`Establecimiento "${emp.nombre}" creado con configuración independiente`);
   };
 
   return (
@@ -352,12 +354,23 @@ export const DirectorioPage: React.FC = () => {
             </form>
             <div className="space-y-2">
               {empresas.map((emp) => (
-                <div key={emp.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs">
+                <div key={emp.id} className={`bg-slate-950 border rounded-xl p-3 flex justify-between items-center text-xs ${emp.id === empresaId ? 'border-orange-500' : 'border-slate-800'}`}>
                   <div>
                     <div className="font-bold text-white">{emp.nombre}</div>
                     <div className="text-slate-400">CIF: {emp.cif}</div>
                   </div>
-                  <span className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">Activa</span>
+                  {emp.id === empresaId ? (
+                    <span className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">Activo</span>
+                  ) : empleado?.rol === 'superusuario' ? (
+                    <button
+                      onClick={() => { setEmpresaId(emp.id); refreshGlobal(); showToast(`Cambiado a ${emp.nombre}`); }}
+                      className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white font-bold"
+                    >
+                      Gestionar
+                    </button>
+                  ) : (
+                    <span className="text-slate-500">Otro local</span>
+                  )}
                 </div>
               ))}
             </div>

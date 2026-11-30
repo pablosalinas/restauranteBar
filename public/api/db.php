@@ -28,6 +28,20 @@ function get_db(): PDO {
 
 function init_schema(PDO $pdo): void {
     $pdo->exec("
+        CREATE TABLE IF NOT EXISTS empresas (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            cif TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS configuracion_empresa (
+            empresa_id INTEGER NOT NULL DEFAULT 1,
+            clave TEXT NOT NULL,
+            valor TEXT NOT NULL,
+            PRIMARY KEY (empresa_id, clave)
+        );
+
         CREATE TABLE IF NOT EXISTS configuracion (
             clave TEXT PRIMARY KEY,
             valor TEXT NOT NULL
@@ -338,8 +352,13 @@ function seed_initial_data(PDO $pdo): void {
         'timeout_barra' => '15',
         'timeout_cajero' => '10'
     ];
+    $pdo->prepare("INSERT OR IGNORE INTO empresas (id, nombre, cif) VALUES (1, ?, ?)")->execute(['Restaurante & Bar Moratalla S.L.', 'B30123456']);
     $stmtCfg = $pdo->prepare("INSERT OR IGNORE INTO configuracion (clave, valor) VALUES (?, ?)");
-    foreach ($cfg as $k => $v) $stmtCfg->execute([$k, $v]);
+    $stmtCfgEmp = $pdo->prepare("INSERT OR IGNORE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (1, ?, ?)");
+    foreach ($cfg as $k => $v) {
+        $stmtCfg->execute([$k, $v]);
+        $stmtCfgEmp->execute([$k, $v]);
+    }
 
     $series = [
         ['TICKET', 'TK-2026-', 'Tickets TPV Barra y Sala', 0, 1],

@@ -9,6 +9,10 @@ const DB_FILE = path.join(__dirname, 'dev-db.json');
 
 function initialData() {
   return {
+    empresas: [
+      { id: 1, nombre: 'Restaurante & Bar Moratalla S.L.', cif: 'B30123456', activo: 1 },
+    ],
+    configuracion_por_empresa: {},
     configuracion: {
       nombre_local: 'Restaurante & Bar Moratalla',
       cif: 'B30123456',
@@ -207,8 +211,11 @@ const server = http.createServer(async (req, res) => {
   let route = url.pathname.replace(/^\/api/, '');
   if (url.searchParams.get('route')) route = '/' + url.searchParams.get('route').replace(/^\/+/, '');
   const method = req.method;
+  const empresaId = String(req.headers['x-empresa-id'] || '1');
   const body = await readBody(req);
   const db = loadDB();
+  if (!db.empresas) db.empresas = [{ id: 1, nombre: 'Restaurante & Bar Moratalla S.L.', cif: 'B30123456', activo: 1 }];
+  if (!db.configuracion_por_empresa) db.configuracion_por_empresa = {};
 
   const send = (data, code = 200) => {
     res.writeHead(code);
@@ -218,10 +225,25 @@ const server = http.createServer(async (req, res) => {
   try {
     if (route === '/health') return send({ ok: true, engine: 'node-dev', time: new Date().toISOString() });
 
-    if (route === '/configuracion') {
-      if (method === 'GET') return send(db.configuracion);
+    if (route === '/empresas') {
+      if (method === 'GET') return send(db.empresas.filter((x) => x.activo === 1));
       if (method === 'POST') {
-        db.configuracion = { ...db.configuracion, ...body };
+        const emp = { id: nextId(db.empresas), nombre: body.nombre, cif: body.cif || '', activo: 1 };
+        db.empresas.push(emp);
+        db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, cif: emp.cif };
+        saveDB(db);
+        return send(emp, 201);
+      }
+    }
+
+    if (route === '/configuracion') {
+      if (method === 'GET') return send({ ...db.configuracion, ...(db.configuracion_por_empresa[empresaId] || {}) });
+      if (method === 'POST') {
+        db.configuracion_por_empresa[empresaId] = {
+          ...(db.configuracion_por_empresa[empresaId] || db.configuracion),
+          ...body,
+        };
+        if (empresaId === '1') db.configuracion = { ...db.configuracion, ...body };
         saveDB(db);
         return send({ ok: true });
       }
