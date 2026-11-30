@@ -1,6 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
-  <rect width="128" height="128" rx="28" fill="#ea580c"/>
-  <path d="M40 28v32c0 8.8 7.2 16 16 16h2v24h-10v8h28v-8H66V76h2c8.8 0 16-7.2 16-16V28h-8v24h-8V28h-8v24h-8V28H40z" fill="#fff"/>
-  <circle cx="96" cy="92" r="14" fill="#0f172a"/>
-  <path d="M91 92l3.5 3.5L101 89" stroke="#22c55e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <path d="M40 94V44h-4V32h8v5h7v-5h9v5h8v-5h9v5h7v-5h8v12h-4v50H40z" stroke="#fff7ed" stroke-width="3.5" stroke-linejoin="round" fill="none"/>
+  <path d="M54 52v20c0 4.4 3.6 8 8 8h1v14h4V80h1c4.4 0 8-3.6 8-8V52h-4v15h-4V52h-4v15h-4V52h-6z" fill="#ffffff"/>
+  <circle cx="96" cy="94" r="14" fill="#0f172a"/>
+  <text x="96" y="99" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="13" fill="#fb923c">M</text>
 </svg>

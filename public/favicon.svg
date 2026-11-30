@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- Silueta Torre del Homenaje de Moratalla -->
+  <path d="M36 96V42h-6V30h10v6h8v-6h10v6h12v-6h10v6h8v-6h10v12h-6v54H36z" fill="#0f172a" opacity="0.28"/>
+  <path d="M40 94V44h-4V32h8v5h7v-5h9v5h8v-5h9v5h7v-5h8v12h-4v50H40z" stroke="#fff7ed" stroke-width="3.5" stroke-linejoin="round" fill="none"/>
+  <!-- Cubiertos de Restauración integrados -->
+  <path d="M54 52v20c0 4.4 3.6 8 8 8h1v14h4V80h1c4.4 0 8-3.6 8-8V52h-4v15h-4V52h-4v15h-4V52h-6z" fill="#ffffff"/>
+  <!-- Punto / sello Moratalla -->
+  <circle cx="96" cy="94" r="14" fill="#0f172a"/>
+  <text x="96" y="99" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="13" fill="#fb923c">M</text>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" fill="none">
+  <defs>
+    <linearGradient id="badge" x1="0" y1="0" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="100%" stop-color="#9a3412"/>
+    </linearGradient>
+  </defs>
+  <!-- Emblema Castillo de Moratalla + Restauración -->
+  <rect x="6" y="6" width="84" height="84" rx="20" fill="url(#badge)"/>
+  <path d="M24 72V35h-3V26h6v4h5v-4h6v4h6v-4h6v4h5v-4h6v9h-3v37H24z" stroke="#fff7ed" stroke-width="2.6" stroke-linejoin="round"/>
+  <path d="M36 42v14c0 3 2.5 5.5 5.5 5.5h.5v10.5h3V61.5h.5c3 0 5.5-2.5 5.5-5.5V42h-3v10.5h-3V42h-3v10.5h-3V42h-3z" fill="#ffffff"/>
+  <circle cx="71" cy="70" r="11" fill="#0f172a"/>
+  <text x="71" y="74" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="11" fill="#fb923c">M</text>
+  <!-- Tipografía -->
+  <text x="106" y="38" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="22" fill="#ffffff">moratalla-murcia.com</text>
+  <text x="106" y="62" font-family="system-ui, -apple-system, sans-serif" font-weight="700" font-size="15" fill="#fb923c" letter-spacing="1">RESTAURANTE Y BAR</text>
+  <text x="106" y="80" font-family="system-ui, -apple-system, sans-serif" font-weight="500" font-size="11" fill="#94a3b8">TPV · Comandas · Cocina · VERI*FACTU</text>
+</svg>
