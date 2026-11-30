@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 96" fill="none">
   <defs>
     <linearGradient id="badge" x1="0" y1="0" x2="84" y2="84" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ea580c"/>
-      <stop offset="100%" stop-color="#9a3412"/>
+      <stop offset="0%" stop-color="#F6AE65"/>
+      <stop offset="100%" stop-color="#C47124"/>
     </linearGradient>
   </defs>
   <!-- Emblema Castillo de Moratalla + Restauración -->

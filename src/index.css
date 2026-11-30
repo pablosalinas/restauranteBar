@@ -2,6 +2,12 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --color-morning-glow: #F6AE65;
+  --color-morning-glow-soft: #FFE8D4;
+  --color-morning-glow-deep: #E5913D;
+}
+
 @layer utilities {
   .no-scrollbar::-webkit-scrollbar {
     display: none;
