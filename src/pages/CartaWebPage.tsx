@@ -8,7 +8,7 @@ export const CartaWebPage: React.FC = () => {
   const { showToast, refreshGlobal } = useApp();
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [modoRegistro, setModoRegistro] = useState(false);
-  const [loginForm, setLoginForm] = useState({ identificador: '611223344', pin: '1234' });
+  const [loginForm, setLoginForm] = useState({ identificador: '', pin: '' });
   const [regForm, setRegForm] = useState({ nombre: '', telefono: '', email: '', nif: '', pin_web: '1234' });
   const [captcha, setCaptcha] = useState<{ a: number; b: number; ts: number; token: string } | null>(null);
   const [captchaResp, setCaptchaResp] = useState('');
@@ -153,8 +153,8 @@ export const CartaWebPage: React.FC = () => {
                 <input required value={loginForm.identificador} onChange={(e) => setLoginForm({ ...loginForm, identificador: e.target.value })} className="w-full mt-1 px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
               </div>
               <div>
-                <label className="text-xs text-slate-400">PIN Web (Demo: 1234)</label>
-                <input required type="password" inputMode="numeric" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} className="w-full mt-1 px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
+                <label className="text-xs text-slate-400">PIN de acceso web</label>
+                <input required type="password" inputMode="numeric" value={loginForm.pin} onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} placeholder="Introduce tu PIN" className="w-full mt-1 px-3 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white" />
               </div>
               <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl p-2.5">
                 <span className="font-mono font-bold text-orange-400 text-sm px-2">

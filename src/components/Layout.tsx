@@ -201,17 +201,15 @@ export const Layout: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
           <form onSubmit={handleLoginPin} className="bg-slate-900 border border-slate-700 rounded-2xl p-6 w-full max-w-sm space-y-4">
             <div className="flex justify-between items-center">
-              <h2 className="text-lg font-bold text-white">Acceso Rápido Empleado</h2>
+              <h2 className="text-lg font-bold text-white">Cambio Rápido de Usuario</h2>
               <button type="button" onClick={() => setPinModal(false)} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
             </div>
-            <p className="text-xs text-slate-400">PINs demo: Admin <b>1234</b>, Camarero <b>1111</b>, Cocina <b>2222</b>, Barra <b>3333</b></p>
             <input
               type="password"
-              inputMode="numeric"
               value={pinInput}
               onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Introduce PIN (4 dígitos)"
-              className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-2xl tracking-widest text-white focus:border-orange-500 outline-none"
+              placeholder="Introduce tu PIN o contraseña"
+              className="w-full px-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-center text-lg text-white focus:border-orange-500 outline-none"
               autoFocus
             />
             <button type="submit" className="w-full py-3 rounded-xl bg-orange-600 hover:bg-orange-500 font-bold text-white">

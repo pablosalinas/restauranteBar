@@ -79,31 +79,30 @@ export const LoginScreen: React.FC<{ onClienteWeb?: () => void }> = ({ onCliente
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
           <div>
-            <label className="block text-xs text-slate-400 mb-1">Usuario, Email o Teléfono (opcional si usas PIN único)</label>
+            <label className="block text-xs text-slate-400 mb-1">Usuario, Email o Teléfono</label>
             <div className="relative">
               <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
               <input
                 type="text"
                 value={identificador}
                 onChange={(e) => setIdentificador(e.target.value)}
-                placeholder="Ej. Dueño (Superusuario) o teléfono"
+                placeholder="Usuario, email o teléfono"
                 className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:border-orange-500 outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs text-slate-400 mb-1">PIN / Contraseña de Acceso</label>
+            <label className="block text-xs text-slate-400 mb-1">Contraseña o PIN de Acceso</label>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
               <input
                 required
                 type="password"
-                inputMode="numeric"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 placeholder="Introduce tu contraseña o PIN"
-                className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm tracking-widest text-white focus:border-orange-500 outline-none"
+                className="w-full pl-10 pr-4 py-3 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:border-orange-500 outline-none"
                 autoFocus
               />
             </div>
@@ -142,12 +141,6 @@ export const LoginScreen: React.FC<{ onClienteWeb?: () => void }> = ({ onCliente
             {loading ? 'Verificando...' : 'Iniciar Sesión'}
           </button>
         </form>
-
-        <div className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-[11px] text-slate-400 space-y-1">
-          <div className="font-semibold text-slate-300">Credenciales demo (contraseñas encriptadas en BD):</div>
-          <div>Superusuario (Dueño): PIN <b className="text-orange-400">9999</b> · Admin: <b className="text-white">1234</b></div>
-          <div>Camarero: <b className="text-white">1111</b> · Cocina: <b className="text-white">2222</b> · Barra: <b className="text-white">3333</b></div>
-        </div>
 
         {onClienteWeb && (
           <button

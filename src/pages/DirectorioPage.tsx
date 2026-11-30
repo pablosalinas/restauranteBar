@@ -614,7 +614,7 @@ export const DirectorioPage: React.FC = () => {
             <h4 className="font-bold text-amber-400 text-sm flex items-center gap-2"><Clock className="w-4 h-4" /> Temporizadores de Inactividad por Tipo de Usuario (minutos)</h4>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
-                { key: 'timeout_superusuario', label: 'Superusuario (Dueño)' },
+                ...(empleado?.rol === 'superusuario' ? [{ key: 'timeout_superusuario', label: 'Superusuario' }] : []),
                 { key: 'timeout_admin', label: 'Administrador' },
                 { key: 'timeout_camarero', label: 'Camarero' },
                 { key: 'timeout_cocinero', label: 'Cocinero (KDS)' },
@@ -727,7 +727,7 @@ export const DirectorioPage: React.FC = () => {
                   <div>
                     <label className="text-slate-400">Rol / Tipo Usuario</label>
                     <select value={editModal.data.rol || 'camarero'} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, rol: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-                      <option value="superusuario">Superusuario (Dueño)</option>
+                      {empleado?.rol === 'superusuario' && <option value="superusuario">Superusuario</option>}
                       <option value="admin">Administrador</option>
                       <option value="camarero">Camarero</option>
                       <option value="cocinero">Cocinero</option>
