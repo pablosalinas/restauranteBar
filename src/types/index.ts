@@ -106,6 +106,14 @@ export interface Familia {
   activo: number;
 }
 
+export interface Alergeno {
+  id: number;
+  nombre: string;
+  icono: string;
+  descripcion: string;
+  activo: number;
+}
+
 export interface Articulo {
   id: number;
   codigo: string;

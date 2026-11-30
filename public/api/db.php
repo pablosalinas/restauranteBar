@@ -85,6 +85,14 @@ function init_schema(PDO $pdo): void {
             activo INTEGER NOT NULL DEFAULT 1
         );
 
+        CREATE TABLE IF NOT EXISTS alergenos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            nombre TEXT NOT NULL,
+            icono TEXT NOT NULL DEFAULT '⚠️',
+            descripcion TEXT NOT NULL DEFAULT '',
+            activo INTEGER NOT NULL DEFAULT 1
+        );
+
         CREATE TABLE IF NOT EXISTS articulos (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             codigo TEXT NOT NULL DEFAULT '',
@@ -510,6 +518,26 @@ function init_schema(PDO $pdo): void {
     }
     if ((int)$pdo->query("SELECT COUNT(*) FROM series_documentos WHERE tipo = 'FACTURA_SAAS' AND activo = 1")->fetchColumn() === 0) {
         $pdo->prepare("INSERT INTO series_documentos (tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES ('FACTURA_SAAS', 'FS-2026-', 'Facturas Cuotas SaaS Plataforma', 0, 1)")->execute();
+    }
+    if ((int)$pdo->query("SELECT COUNT(*) FROM alergenos WHERE activo = 1")->fetchColumn() === 0) {
+        $alergenosBase = [
+            ['Gluten', '🌾', 'Trigo, centeno, cebada, avena, espelta'],
+            ['Crustáceos', '🦐', 'Gambas, langostinos, cangrejos, bogavante'],
+            ['Huevos', '🥚', 'Huevo y derivados'],
+            ['Pescado', '🐟', 'Pescados y productos a base de pescado'],
+            ['Cacahuetes', '🥜', 'Cacahuetes y derivados'],
+            ['Soja', '🫘', 'Soja y derivados'],
+            ['Lácteos', '🥛', 'Leche y derivados (incluida lactosa)'],
+            ['Frutos de cáscara', '🌰', 'Almendras, avellanas, nueces, anacardos, pistachos'],
+            ['Apio', '🥬', 'Apio y productos derivados'],
+            ['Mostaza', '🟡', 'Mostaza y derivados'],
+            ['Sésamo', '⚪', 'Granos de sésamo y derivados'],
+            ['Sulfitos', '🍷', 'Dióxido de azufre y sulfitos (>10 mg/kg)'],
+            ['Altramuces', '🌼', 'Altramuces y derivados'],
+            ['Moluscos', '🦑', 'Calamares, pulpo, mejillones, almejas'],
+        ];
+        $stmtAl = $pdo->prepare("INSERT INTO alergenos (nombre, icono, descripcion) VALUES (?, ?, ?)");
+        foreach ($alergenosBase as $al) $stmtAl->execute($al);
     }
 }
 

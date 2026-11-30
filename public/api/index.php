@@ -295,6 +295,25 @@ try {
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'familias', $id);
     }
 
+    // --- ALERGENOS ---
+    if ($path === '/alergenos') {
+        if ($method === 'GET') json_res(crud_list($pdo, 'alergenos', 'nombre ASC'));
+        if ($method === 'POST') {
+            $stmt = $pdo->prepare("INSERT INTO alergenos (nombre, icono, descripcion) VALUES (?, ?, ?)");
+            $stmt->execute([$body['nombre'], $body['icono'] ?? '⚠️', $body['descripcion'] ?? '']);
+            json_res(['id' => (int)$pdo->lastInsertId()], 201);
+        }
+    }
+    if (preg_match('#^/alergenos/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $pdo->prepare("UPDATE alergenos SET nombre=?, icono=?, descripcion=? WHERE id=?")
+                ->execute([$body['nombre'], $body['icono'] ?? '⚠️', $body['descripcion'] ?? '', $id]);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'alergenos', $id);
+    }
+
     // --- ARTICULOS ---
     if ($path === '/articulos') {
         if ($method === 'GET') {

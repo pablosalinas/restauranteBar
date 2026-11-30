@@ -74,6 +74,22 @@ function initialData() {
       { id: 8, nombre: 'Vinos', tipo_general: 'bebida', destino: 'barra', color: '#8b5cf6', orden: 8, activo: 1 },
       { id: 9, nombre: 'Cafés y Copas', tipo_general: 'bebida', destino: 'barra', color: '#78716c', orden: 9, activo: 1 },
     ],
+    alergenos: [
+      { id: 1, nombre: 'Gluten', icono: '🌾', descripcion: 'Trigo, centeno, cebada, avena', activo: 1 },
+      { id: 2, nombre: 'Crustáceos', icono: '🦐', descripcion: 'Gambas, langostinos, cangrejos', activo: 1 },
+      { id: 3, nombre: 'Huevos', icono: '🥚', descripcion: 'Huevo y derivados', activo: 1 },
+      { id: 4, nombre: 'Pescado', icono: '🐟', descripcion: 'Pescados y derivados', activo: 1 },
+      { id: 5, nombre: 'Cacahuetes', icono: '🥜', descripcion: 'Cacahuetes y derivados', activo: 1 },
+      { id: 6, nombre: 'Soja', icono: '🫘', descripcion: 'Soja y derivados', activo: 1 },
+      { id: 7, nombre: 'Lácteos', icono: '🥛', descripcion: 'Leche y derivados', activo: 1 },
+      { id: 8, nombre: 'Frutos secos', icono: '🌰', descripcion: 'Almendras, nueces, avellanas', activo: 1 },
+      { id: 9, nombre: 'Apio', icono: '🥬', descripcion: 'Apio y derivados', activo: 1 },
+      { id: 10, nombre: 'Mostaza', icono: '🟡', descripcion: 'Mostaza y derivados', activo: 1 },
+      { id: 11, nombre: 'Sésamo', icono: '⚪', descripcion: 'Granos de sésamo', activo: 1 },
+      { id: 12, nombre: 'Sulfitos', icono: '🍷', descripcion: 'Dióxido de azufre y sulfitos', activo: 1 },
+      { id: 13, nombre: 'Altramuces', icono: '🌼', descripcion: 'Altramuces y derivados', activo: 1 },
+      { id: 14, nombre: 'Moluscos', icono: '🦑', descripcion: 'Calamares, pulpo, mejillones', activo: 1 },
+    ],
     articulos: [
       { id: 1, codigo: 'ENT-01', nombre: 'Tabla de Ibéricos y Queso Curado', familia_id: 1, tipo: 'Entremeses', precio_venta: 16.5, precio_coste: 7.2, iva: 10, stock_actual: 18, stock_minimo: 4, unidad: 'ración', destino: 'cocina', alergenos: 'Lácteos', disponible_web: 1, descripcion: 'Selección de jamón ibérico, lomo y queso manchego', activo: 1 },
       { id: 2, codigo: 'ENT-02', nombre: 'Croquetas Caseras de Jamón (8 ud)', familia_id: 1, tipo: 'Entremeses', precio_venta: 9.5, precio_coste: 2.8, iva: 10, stock_actual: 25, stock_minimo: 6, unidad: 'ración', destino: 'cocina', alergenos: 'Gluten, Lácteos, Huevo', disponible_web: 1, descripcion: 'Bechamel cremosa con jamón serrano', activo: 1 },
@@ -264,6 +280,15 @@ const server = http.createServer(async (req, res) => {
   const db = loadDB();
   if (!db.empresas) db.empresas = [{ id: 1, nombre: 'Restaurante y Bar Moratalla', cif: 'B30123456', activo: 1 }];
   if (!db.configuracion_por_empresa) db.configuracion_por_empresa = {};
+  if (!db.alergenos) db.alergenos = [
+    { id: 1, nombre: 'Gluten', icono: '🌾', descripcion: 'Trigo, centeno, cebada', activo: 1 },
+    { id: 2, nombre: 'Lácteos', icono: '🥛', descripcion: 'Leche y derivados', activo: 1 },
+    { id: 3, nombre: 'Huevos', icono: '🥚', descripcion: 'Huevo y derivados', activo: 1 },
+    { id: 4, nombre: 'Pescado', icono: '🐟', descripcion: 'Pescados', activo: 1 },
+    { id: 5, nombre: 'Moluscos', icono: '🦑', descripcion: 'Calamares, pulpo, almejas', activo: 1 },
+    { id: 6, nombre: 'Frutos secos', icono: '🌰', descripcion: 'Nueces, almendras', activo: 1 },
+    { id: 7, nombre: 'Sulfitos', icono: '🍷', descripcion: 'Sulfitos', activo: 1 },
+  ];
   if (!db.saas_tarifas) db.saas_tarifas = [];
   if (!db.saas_clientes) db.saas_clientes = [];
   if (!db.saas_suscripciones) db.saas_suscripciones = [];
@@ -469,6 +494,7 @@ const server = http.createServer(async (req, res) => {
       ['series_documentos', '/series'],
       ['elementos_plano', '/plano'],
       ['familias', '/familias'],
+      ['alergenos', '/alergenos'],
       ['articulos', '/articulos'],
       ['clientes', '/clientes'],
       ['proveedores', '/proveedores'],
