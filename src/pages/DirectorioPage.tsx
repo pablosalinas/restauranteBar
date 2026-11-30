@@ -1,16 +1,44 @@
 import React, { useEffect, useState } from 'react';
-import { Building2, Calendar, Clock, Plus, Save, Shield, Trash2 } from 'lucide-react';
+import { Building2, Calendar, Clock, Edit2, Plus, Save, Search, Shield, Trash2, X } from 'lucide-react';
 import { api } from '../services/api';
-import { Acreedor, Cliente, Configuracion, Empleado, PerfilUsuario, PermisoNodo, Proveedor, SerieDocumento } from '../types';
+import {
+  Acreedor, Cliente, Configuracion, Empleado, Empresa, PerfilUsuario, PermisoNodo, Proveedor, SerieDocumento,
+} from '../types';
 import { useApp } from '../context/AppContext';
-import { createDefaultPermisos, EMPTY_PERMISO, MENU_TREE, tieneAcceso } from '../utils/permisos';
+import { createDefaultPermisos, EMPTY_PERMISO, MENU_TREE, puedeAccion, tieneAcceso } from '../utils/permisos';
 
 type Tab = 'clientes' | 'proveedores' | 'acreedores' | 'empleados' | 'perfiles' | 'series' | 'empresas' | 'config';
+
+const EMPTY_ENTITY = {
+  nombre: '',
+  nombre_fiscal: '',
+  nif: '',
+  direccion: '',
+  codigo_postal: '',
+  poblacion: '',
+  provincia: '',
+  pais: 'España',
+  telefono: '',
+  movil: '',
+  email: '',
+  web: '',
+  apartado_correos: '',
+  iban: '',
+  notas: '',
+  pin_web: '1234',
+  puntos: 0,
+  condiciones_pago: '30 días',
+  categoria: 'Suministros',
+  rol: 'camarero',
+  perfil_id: 1,
+  pin: '0000',
+};
 
 export const DirectorioPage: React.FC = () => {
   const { empleado, empresaId, setEmpresaId, config, refreshGlobal, showToast } = useApp();
   const esAdmin = empleado?.rol === 'superusuario' || empleado?.rol === 'admin';
   const [tab, setTab] = useState<Tab>('clientes');
+  const [busqueda, setBusqueda] = useState('');
 
   const [clientes, setClientes] = useState<Cliente[]>([]);
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
@@ -18,30 +46,18 @@ export const DirectorioPage: React.FC = () => {
   const [empleados, setEmpleados] = useState<Empleado[]>([]);
   const [perfiles, setPerfiles] = useState<PerfilUsuario[]>([]);
   const [series, setSeries] = useState<SerieDocumento[]>([]);
+  const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [cfgForm, setCfgForm] = useState<Partial<Configuracion>>({});
-  const [nuevoPerfilId, setNuevoPerfilId] = useState<number>(1);
-  const [perfilEdit, setPerfilEdit] = useState<Partial<PerfilUsuario> | null>(null);
 
-  // Multiempresa / Multiejercicio (local state synced with API)
-  const [empresas, setEmpresas] = useState<Array<{ id: number; nombre: string; cif: string }>>([
-    { id: 1, nombre: 'Restaurante & Bar Moratalla S.L.', cif: 'B30123456' },
-  ]);
+  // Modal CRUD unificado (clientes, proveedores, acreedores, empleados, empresas)
+  const [editModal, setEditModal] = useState<{ tipo: Tab; data: any } | null>(null);
+  const [perfilEdit, setPerfilEdit] = useState<Partial<PerfilUsuario> | null>(null);
+  const [serieEdit, setSerieEdit] = useState<Partial<SerieDocumento> | null>(null);
+
   const [ejercicios, setEjercicios] = useState<Array<{ id: number; empresa_id: number; anio: number; nombre: string }>>([
     { id: 1, empresa_id: 1, anio: 2026, nombre: 'Ejercicio 2026' },
   ]);
-  const [newEmpNombre, setNewEmpNombre] = useState('');
-  const [newEmpCif, setNewEmpCif] = useState('');
   const [newEjAnio, setNewEjAnio] = useState(2026);
-
-  // Quick Add Forms
-  const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevoNif, setNuevoNif] = useState('');
-  const [nuevoTel, setNuevoTel] = useState('');
-  const [nuevoExtra, setNuevoExtra] = useState('');
-
-  const [serieTipo, setSerieTipo] = useState('TICKET');
-  const [seriePrefijo, setSeriePrefijo] = useState('');
-  const [serieDesc, setSerieDesc] = useState('');
 
   const cargar = async () => {
     const [c, p, a, e, pf, s, emps] = await Promise.all([
@@ -51,58 +67,90 @@ export const DirectorioPage: React.FC = () => {
       api.get<Empleado[]>('/empleados'),
       api.get<PerfilUsuario[]>('/perfiles'),
       api.get<SerieDocumento[]>('/series'),
-      api.get<Array<{ id: number; nombre: string; cif: string }>>('/empresas'),
+      api.get<Empresa[]>('/empresas'),
     ]);
-    setClientes(c); setProveedores(p); setAcreedores(a); setEmpleados(e); setPerfiles(pf); setSeries(s);
-    if (emps.length) setEmpresas(emps);
-    if (pf.length && !perfilEdit) setNuevoPerfilId(pf[0].id);
+    setClientes(c);
+    setProveedores(p);
+    setAcreedores(a);
+    setEmpleados(e);
+    setPerfiles(pf);
+    setSeries(s);
+    setEmpresas(emps);
     if (config) setCfgForm(config);
   };
 
-  useEffect(() => { cargar(); }, [config]);
+  useEffect(() => {
+    cargar();
+  }, [config]);
 
-  const crearEntidad = async (e: React.FormEvent) => {
+  const guardarEntidad = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (tab === 'clientes') await api.post('/clientes', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, pin_web: nuevoExtra || '1234' });
-    if (tab === 'proveedores') await api.post('/proveedores', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, condiciones_pago: nuevoExtra || '30 días' });
-    if (tab === 'acreedores') await api.post('/acreedores', { nombre: nuevoNombre, nif: nuevoNif, telefono: nuevoTel, categoria: nuevoExtra || 'Suministros' });
-    if (tab === 'empleados') await api.post('/empleados', { nombre: nuevoNombre, rol: nuevoNif || 'camarero', perfil_id: nuevoPerfilId, telefono: nuevoTel, pin: nuevoExtra || '0000' });
-    setNuevoNombre(''); setNuevoNif(''); setNuevoTel(''); setNuevoExtra('');
-    await cargar();
-    showToast('Registro añadido correctamente');
+    if (!editModal) return;
+    const { tipo, data } = editModal;
+    const endpoint = `/${tipo}`;
+    try {
+      if (data.id) {
+        await api.put(`${endpoint}/${data.id}`, data);
+        showToast('Registro actualizado correctamente');
+      } else {
+        await api.post(endpoint, data);
+        showToast('Registro creado correctamente');
+      }
+      setEditModal(null);
+      await cargar();
+    } catch (err: any) {
+      showToast(err.message, 'err');
+    }
   };
 
-  const crearSerie = async (e: React.FormEvent) => {
+  const guardarSerie = async (e: React.FormEvent) => {
     e.preventDefault();
-    await api.post('/series', { tipo: serieTipo, prefijo: seriePrefijo, descripcion: serieDesc, predeterminada: 0 });
-    setSeriePrefijo(''); setSerieDesc('');
+    if (!serieEdit) return;
+    if (serieEdit.id) await api.put(`/series/${serieEdit.id}`, serieEdit);
+    else await api.post('/series', serieEdit);
+    setSerieEdit(null);
     await cargar();
     refreshGlobal();
-    showToast('Serie de documento creada');
+    showToast('Serie de documento guardada');
   };
 
   const guardarConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     await api.post('/configuracion', cfgForm);
     refreshGlobal();
-    showToast('Configuración general y VERI*FACTU guardada');
+    showToast('Configuración fiscal, VERI*FACTU y temporizadores guardada');
   };
 
-  const crearEmpresa = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newEmpNombre) return;
-    const emp = await api.post<{ id: number; nombre: string; cif: string }>('/empresas', { nombre: newEmpNombre, cif: newEmpCif });
-    setEmpresas([...empresas, emp]);
-    setEjercicios([...ejercicios, { id: ejercicios.length + 1, empresa_id: emp.id, anio: 2026, nombre: 'Ejercicio 2026' }]);
-    setNewEmpNombre(''); setNewEmpCif('');
-    showToast(`Establecimiento "${emp.nombre}" creado con configuración independiente`);
-  };
+  const listaActual: any[] =
+    tab === 'clientes' ? clientes :
+    tab === 'proveedores' ? proveedores :
+    tab === 'acreedores' ? acreedores :
+    tab === 'empleados' ? empleados : [];
+
+  const listaFiltrada = listaActual.filter((item) => {
+    if (!busqueda.trim()) return true;
+    const q = busqueda.toLowerCase();
+    return (
+      (item.nombre || '').toLowerCase().includes(q) ||
+      (item.nombre_fiscal || '').toLowerCase().includes(q) ||
+      (item.nif || '').toLowerCase().includes(q) ||
+      (item.telefono || '').includes(q) ||
+      (item.movil || '').includes(q) ||
+      (item.poblacion || '').toLowerCase().includes(q)
+    );
+  });
+
+  const puedeInsertar = puedeAccion(empleado, `directorio.${tab}`, 'insertar');
+  const puedeModificar = puedeAccion(empleado, `directorio.${tab}`, 'modificar');
+  const puedeBorrar = puedeAccion(empleado, `directorio.${tab}`, 'borrar');
 
   return (
     <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-5">
       <div>
-        <h2 className="text-2xl font-bold text-white">Directorio, Multiempresa, Series y VERI*FACTU</h2>
-        <p className="text-sm text-slate-400">CRUD completo con borrado lógico (activo=0), roles, series documentales y configuración AEAT</p>
+        <h2 className="text-2xl font-bold text-white">Directorio, Datos Fiscales, Perfiles y VERI*FACTU</h2>
+        <p className="text-sm text-slate-400">
+          CRUD completo de personas físicas/jurídicas, datos fiscales unificados, perfiles y configuración por restaurante
+        </p>
       </div>
 
       <div className="flex gap-2 overflow-x-auto no-scrollbar">
@@ -118,64 +166,122 @@ export const DirectorioPage: React.FC = () => {
         ]
           .filter((t) => tieneAcceso(empleado, `directorio.${t.id}`))
           .map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id as Tab)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border ${
-              tab === t.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+            <button
+              key={t.id}
+              onClick={() => { setTab(t.id as Tab); setBusqueda(''); }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 border ${
+                tab === t.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
       </div>
 
+      {/* CRUD CLIENTES / PROVEEDORES / ACREEDORES / EMPLEADOS */}
       {['clientes', 'proveedores', 'acreedores', 'empleados'].includes(tab) && (
-        <div className="grid lg:grid-cols-12 gap-5">
-          <form onSubmit={crearEntidad} className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit text-xs">
-            <h3 className="font-bold text-white text-sm flex items-center gap-2"><Plus className="w-4 h-4 text-orange-400" /> Nuevo Registro ({tab})</h3>
-            <input required placeholder="Nombre / Razón Social" value={nuevoNombre} onChange={(e) => setNuevoNombre(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder={tab === 'empleados' ? 'Rol (admin, camarero, cocinero, barra)' : 'NIF / CIF'} value={nuevoNif} onChange={(e) => setNuevoNif(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Teléfono" value={nuevoTel} onChange={(e) => setNuevoTel(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder={tab === 'clientes' ? 'PIN Web (4 dígitos)' : tab === 'empleados' ? 'PIN Acceso TPV' : tab === 'acreedores' ? 'Categoría gasto' : 'Condiciones pago'} value={nuevoExtra} onChange={(e) => setNuevoExtra(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            {tab === 'empleados' && (
-              <div>
-                <label className="text-[11px] text-slate-400">Perfil de Acceso</label>
-                <select value={nuevoPerfilId} onChange={(e) => setNuevoPerfilId(Number(e.target.value))} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-                  {perfiles.map((pf) => <option key={pf.id} value={pf.id}>{pf.nombre}</option>)}
-                </select>
-              </div>
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+              <input
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+                placeholder={`Buscar en ${tab} (nombre, NIF, teléfono, población)...`}
+                className="w-full pl-10 pr-4 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs text-white focus:border-orange-500 outline-none"
+              />
+            </div>
+            {puedeInsertar && (
+              <button
+                onClick={() => setEditModal({ tipo: tab, data: { ...EMPTY_ENTITY, perfil_id: perfiles[0]?.id || 1 } })}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold"
+              >
+                <Plus className="w-4 h-4" /> Nuevo {tab === 'clientes' ? 'Cliente' : tab === 'proveedores' ? 'Proveedor' : tab === 'acreedores' ? 'Acreedor' : 'Usuario / Empleado'}
+              </button>
             )}
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold">Guardar</button>
-          </form>
+          </div>
 
-          <div className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-            {(tab === 'clientes' ? clientes : tab === 'proveedores' ? proveedores : tab === 'acreedores' ? acreedores : empleados).map((item: any) => (
-              <div key={item.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs">
-                <div>
-                  <div className="font-bold text-white">{item.nombre}</div>
-                  <div className="text-slate-400">
-                    {item.nif || item.rol} · Tel: {item.telefono || '-'} {item.pin ? `· PIN: ${item.pin}` : ''}
-                    {tab === 'empleados' && item.perfil_id ? ` · Perfil: ${perfiles.find((x) => x.id === Number(item.perfil_id))?.nombre || item.perfil_id}` : ''}
-                  </div>
-                </div>
-                <button
-                  onClick={async () => { await api.softDelete(`/${tab}/${item.id}`); cargar(); showToast('Desactivado (borrado lógico)'); }}
-                  className="p-2 rounded-lg bg-red-950 text-red-400"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ))}
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="p-3">Nombre / Razón Social</th>
+                  <th className="p-3">NIF / CIF</th>
+                  <th className="p-3">Dirección y CP / Población</th>
+                  <th className="p-3">Teléfonos / Email / Web</th>
+                  <th className="p-3">{tab === 'empleados' ? 'Rol / Perfil / PIN' : tab === 'proveedores' ? 'Pago' : tab === 'acreedores' ? 'Categoría' : 'Web / Puntos'}</th>
+                  <th className="p-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {listaFiltrada.map((item: any) => (
+                  <tr key={item.id} className="hover:bg-slate-800/40">
+                    <td className="p-3">
+                      <div className="font-bold text-white">{item.nombre}</div>
+                      {item.nombre_fiscal && item.nombre_fiscal !== item.nombre && (
+                        <div className="text-[11px] text-slate-400">Fiscal: {item.nombre_fiscal}</div>
+                      )}
+                    </td>
+                    <td className="p-3 font-mono text-slate-300">{item.nif || '-'}</td>
+                    <td className="p-3 text-slate-300">
+                      <div>{item.direccion || '-'}</div>
+                      {(item.codigo_postal || item.poblacion || item.provincia) && (
+                        <div className="text-[11px] text-slate-400">
+                          {[item.codigo_postal, item.poblacion, item.provincia].filter(Boolean).join(' · ')}
+                        </div>
+                      )}
+                    </td>
+                    <td className="p-3 text-slate-300">
+                      <div>{[item.telefono, item.movil].filter(Boolean).join(' / ') || '-'}</div>
+                      <div className="text-[11px] text-slate-400">{[item.email, item.web].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td className="p-3">
+                      {tab === 'empleados' && (
+                        <div>
+                          <span className="uppercase font-bold text-orange-400">{item.rol}</span>
+                          <div className="text-[11px] text-slate-400">
+                            {perfiles.find((p) => p.id === Number(item.perfil_id))?.nombre || 'Sin perfil'} · PIN: {item.pin}
+                          </div>
+                        </div>
+                      )}
+                      {tab === 'clientes' && <span>PIN Web: {item.pin_web} · {item.puntos || 0} pts</span>}
+                      {tab === 'proveedores' && <span>{item.condiciones_pago}</span>}
+                      {tab === 'acreedores' && <span>{item.categoria}</span>}
+                    </td>
+                    <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                      {puedeModificar && (
+                        <button
+                          onClick={() => setEditModal({ tipo: tab, data: { ...EMPTY_ENTITY, ...item } })}
+                          className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white"
+                          title="Editar"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {puedeBorrar && (
+                        <button
+                          onClick={async () => { await api.softDelete(`/${tab}/${item.id}`); cargar(); showToast('Registro desactivado (borrado lógico)'); }}
+                          className="p-2 rounded-lg bg-red-950 text-red-400"
+                          title="Desactivar"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
+      {/* PERFILES DE USUARIO */}
       {tab === 'perfiles' && (
         <div className="space-y-4">
           <div className="flex flex-wrap justify-between items-center gap-3">
             <p className="text-xs text-slate-400">
-              Define qué opciones de menú y submenús son accesibles y qué acciones (Consulta, Inserción, Modificación, Borrado, Impresión) permite cada perfil. Si una opción principal no es accesible, sus submenús quedan bloqueados salvo que tengan privilegios propios.
+              Configura acceso y privilegios (Consulta, Inserción, Modificación, Borrado, Impresión). Si una opción principal no es accesible, sus submenús quedan bloqueados salvo que activen privilegios propios.
             </p>
             <button
               onClick={() => setPerfilEdit({ nombre: '', descripcion: '', permisos: createDefaultPermisos(false) })}
@@ -193,16 +299,10 @@ export const DirectorioPage: React.FC = () => {
                   <div className="text-xs text-slate-400 mt-0.5">{pf.descripcion || 'Sin descripción'}</div>
                 </div>
                 <div className="flex gap-2">
-                  <button
-                    onClick={() => setPerfilEdit(pf)}
-                    className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white"
-                  >
+                  <button onClick={() => setPerfilEdit(pf)} className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white">
                     Configurar Privilegios
                   </button>
-                  <button
-                    onClick={async () => { await api.softDelete(`/perfiles/${pf.id}`); cargar(); showToast('Perfil desactivado'); }}
-                    className="p-2 rounded-xl bg-red-950 text-red-400"
-                  >
+                  <button onClick={async () => { await api.softDelete(`/perfiles/${pf.id}`); cargar(); showToast('Perfil desactivado'); }} className="p-2 rounded-xl bg-red-950 text-red-400">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -222,10 +322,8 @@ export const DirectorioPage: React.FC = () => {
               }}
               className="bg-slate-900 border border-orange-500/40 rounded-2xl p-5 space-y-4"
             >
-              <div className="flex flex-wrap justify-between items-center gap-3">
-                <h3 className="font-bold text-white text-base">
-                  {perfilEdit.id ? `Editando Perfil: ${perfilEdit.nombre}` : 'Nuevo Perfil de Usuario'}
-                </h3>
+              <div className="flex justify-between items-center">
+                <h3 className="font-bold text-white text-base">{perfilEdit.id ? `Editando Perfil: ${perfilEdit.nombre}` : 'Nuevo Perfil de Usuario'}</h3>
                 <button type="button" onClick={() => setPerfilEdit(null)} className="text-xs text-slate-400 hover:text-white">Cerrar</button>
               </div>
               <div className="grid sm:grid-cols-2 gap-3 text-xs">
@@ -261,11 +359,7 @@ export const DirectorioPage: React.FC = () => {
                             <td className="p-2.5">{menu.label}</td>
                             {(['acceso', 'consultar', 'insertar', 'modificar', 'borrar', 'imprimir'] as const).map((field) => (
                               <td key={field} className="p-2.5 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(mainP[field])}
-                                  onChange={(e) => setNode(menu.key, { [field]: e.target.checked })}
-                                />
+                                <input type="checkbox" checked={Boolean(mainP[field])} onChange={(e) => setNode(menu.key, { [field]: e.target.checked })} />
                               </td>
                             ))}
                             <td className="p-2.5 text-center text-slate-500">—</td>
@@ -278,21 +372,11 @@ export const DirectorioPage: React.FC = () => {
                                 <td className="p-2 pl-7 text-slate-300">↳ {sub.label}</td>
                                 {(['acceso', 'consultar', 'insertar', 'modificar', 'borrar', 'imprimir'] as const).map((field) => (
                                   <td key={field} className="p-2 text-center">
-                                    <input
-                                      type="checkbox"
-                                      disabled={heredadoBloqueado}
-                                      checked={heredadoBloqueado ? false : Boolean(subP[field])}
-                                      onChange={(e) => setNode(sub.key, { [field]: e.target.checked })}
-                                    />
+                                    <input type="checkbox" disabled={heredadoBloqueado} checked={heredadoBloqueado ? false : Boolean(subP[field])} onChange={(e) => setNode(sub.key, { [field]: e.target.checked })} />
                                   </td>
                                 ))}
                                 <td className="p-2 text-center">
-                                  <input
-                                    type="checkbox"
-                                    title="Definir privilegios propios aunque el menú principal esté desactivado"
-                                    checked={Boolean(subP.override)}
-                                    onChange={(e) => setNode(sub.key, { override: e.target.checked })}
-                                  />
+                                  <input type="checkbox" checked={Boolean(subP.override)} onChange={(e) => setNode(sub.key, { override: e.target.checked })} />
                                 </td>
                               </tr>
                             );
@@ -303,7 +387,6 @@ export const DirectorioPage: React.FC = () => {
                   </tbody>
                 </table>
               </div>
-
               <button type="submit" className="px-6 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-xs flex items-center gap-2">
                 <Save className="w-4 h-4" /> Guardar Perfil
               </button>
@@ -312,65 +395,93 @@ export const DirectorioPage: React.FC = () => {
         </div>
       )}
 
+      {/* SERIES DOCUMENTOS */}
       {tab === 'series' && (
-        <div className="grid lg:grid-cols-12 gap-5">
-          <form onSubmit={crearSerie} className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit text-xs">
-            <h3 className="font-bold text-white text-sm">Nueva Serie de Documento</h3>
-            <select value={serieTipo} onChange={(e) => setSerieTipo(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
-              <option value="TICKET">TICKET</option>
-              <option value="FACTURA_VENTA">FACTURA_VENTA</option>
-              <option value="ALBARAN_COMPRA">ALBARAN_COMPRA</option>
-              <option value="FACTURA_COMPRA">FACTURA_COMPRA</option>
-              <option value="FACTURA_ACREEDOR">FACTURA_ACREEDOR</option>
-            </select>
-            <input required placeholder="Prefijo (ej. FV-2026-)" value={seriePrefijo} onChange={(e) => setSeriePrefijo(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Descripción" value={serieDesc} onChange={(e) => setSerieDesc(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 text-white font-bold">Crear Serie</button>
-          </form>
-          <div className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
+        <div className="space-y-4">
+          <div className="flex justify-end">
+            <button onClick={() => setSerieEdit({ tipo: 'TICKET', prefijo: '', descripcion: '', predeterminada: 0 })} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold">
+              <Plus className="w-4 h-4" /> Nueva Serie
+            </button>
+          </div>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
             {series.map((s) => (
               <div key={s.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs">
                 <div>
                   <span className="font-bold text-orange-400 mr-2">{s.prefijo}</span>
                   <span className="font-bold text-white">{s.tipo}</span>
                   <span className="text-slate-400 ml-2">({s.descripcion})</span>
+                  {s.predeterminada === 1 && <span className="ml-2 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px]">Predeterminada</span>}
                 </div>
-                <span className="text-slate-400">Último nº: <b>{s.ultimo_numero}</b></span>
+                <div className="flex items-center gap-3">
+                  <span className="text-slate-400">Último nº: <b>{s.ultimo_numero}</b></span>
+                  <button onClick={() => setSerieEdit(s)} className="p-1.5 rounded-lg bg-slate-800 text-white"><Edit2 className="w-3.5 h-3.5" /></button>
+                  <button onClick={async () => { await api.softDelete(`/series/${s.id}`); cargar(); showToast('Serie desactivada'); }} className="p-1.5 rounded-lg bg-red-950 text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
+                </div>
               </div>
             ))}
           </div>
+          {serieEdit && (
+            <form onSubmit={guardarSerie} className="bg-slate-900 border border-orange-500/40 rounded-2xl p-4 space-y-3 max-w-md text-xs">
+              <h3 className="font-bold text-white">{serieEdit.id ? 'Editar Serie' : 'Nueva Serie'}</h3>
+              <select value={serieEdit.tipo || 'TICKET'} onChange={(e) => setSerieEdit({ ...serieEdit, tipo: e.target.value as any })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                <option value="TICKET">TICKET</option>
+                <option value="FACTURA_VENTA">FACTURA_VENTA</option>
+                <option value="ALBARAN_COMPRA">ALBARAN_COMPRA</option>
+                <option value="FACTURA_COMPRA">FACTURA_COMPRA</option>
+                <option value="FACTURA_ACREEDOR">FACTURA_ACREEDOR</option>
+              </select>
+              <input required placeholder="Prefijo (ej. FV-2026-)" value={serieEdit.prefijo || ''} onChange={(e) => setSerieEdit({ ...serieEdit, prefijo: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <input placeholder="Descripción" value={serieEdit.descripcion || ''} onChange={(e) => setSerieEdit({ ...serieEdit, descripcion: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <label className="flex items-center gap-2 text-slate-200">
+                <input type="checkbox" checked={Boolean(serieEdit.predeterminada)} onChange={(e) => setSerieEdit({ ...serieEdit, predeterminada: e.target.checked ? 1 : 0 })} />
+                Marcar como predeterminada para este tipo
+              </label>
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setSerieEdit(null)} className="flex-1 py-2 rounded-xl bg-slate-800 text-slate-300 font-bold">Cancelar</button>
+                <button type="submit" className="flex-1 py-2 rounded-xl bg-orange-600 text-white font-bold">Guardar</button>
+              </div>
+            </form>
+          )}
         </div>
       )}
 
+      {/* MULTIEMPRESA Y EJERCICIOS */}
       {tab === 'empresas' && (
         <div className="grid lg:grid-cols-2 gap-5">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-            <h3 className="font-bold text-white flex items-center gap-2"><Building2 className="w-4 h-4 text-orange-400" /> Empresas (Aislamiento Total)</h3>
-            <p className="text-xs text-slate-400">Cada empresa mantiene sus propios registros de mesas, artículos, clientes y facturas sin interactuar entre sí. El Superusuario tiene acceso a todas.</p>
-            <form onSubmit={crearEmpresa} className="flex gap-2">
-              <input required placeholder="Nombre Empresa" value={newEmpNombre} onChange={(e) => setNewEmpNombre(e.target.value)} className="flex-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <input required placeholder="CIF" value={newEmpCif} onChange={(e) => setNewEmpCif(e.target.value)} className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <button type="submit" className="px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold">Añadir</button>
-            </form>
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-white flex items-center gap-2"><Building2 className="w-4 h-4 text-orange-400" /> Restaurantes / Empresas</h3>
+              {empleado?.rol === 'superusuario' && (
+                <button
+                  onClick={() => setEditModal({ tipo: 'empresas', data: { ...EMPTY_ENTITY } })}
+                  className="px-3 py-1.5 rounded-xl bg-orange-600 text-white text-xs font-bold flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Nueva Empresa
+                </button>
+              )}
+            </div>
             <div className="space-y-2">
               {empresas.map((emp) => (
                 <div key={emp.id} className={`bg-slate-950 border rounded-xl p-3 flex justify-between items-center text-xs ${emp.id === empresaId ? 'border-orange-500' : 'border-slate-800'}`}>
                   <div>
                     <div className="font-bold text-white">{emp.nombre}</div>
-                    <div className="text-slate-400">CIF: {emp.cif}</div>
+                    <div className="text-slate-400">{emp.nombre_fiscal ? `${emp.nombre_fiscal} · ` : ''}CIF/NIF: {emp.nif || '-'}</div>
+                    {(emp.direccion || emp.poblacion) && <div className="text-[11px] text-slate-500">{[emp.direccion, emp.codigo_postal, emp.poblacion].filter(Boolean).join(', ')}</div>}
                   </div>
-                  {emp.id === empresaId ? (
-                    <span className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">Activo</span>
-                  ) : empleado?.rol === 'superusuario' ? (
-                    <button
-                      onClick={() => { setEmpresaId(emp.id); refreshGlobal(); showToast(`Cambiado a ${emp.nombre}`); }}
-                      className="px-2.5 py-1 rounded bg-orange-600 hover:bg-orange-500 text-white font-bold"
-                    >
-                      Gestionar
-                    </button>
-                  ) : (
-                    <span className="text-slate-500">Otro local</span>
-                  )}
+                  <div className="flex items-center gap-1.5">
+                    {esAdmin && (
+                      <button onClick={() => setEditModal({ tipo: 'empresas', data: { ...EMPTY_ENTITY, ...emp } })} className="p-1.5 rounded-lg bg-slate-800 text-white" title="Editar datos fiscales">
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                    {emp.id === empresaId ? (
+                      <span className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold">Activo</span>
+                    ) : empleado?.rol === 'superusuario' ? (
+                      <button onClick={() => { setEmpresaId(emp.id); refreshGlobal(); showToast(`Cambiado a ${emp.nombre}`); }} className="px-2.5 py-1 rounded bg-orange-600 text-white font-bold">
+                        Gestionar
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -380,10 +491,7 @@ export const DirectorioPage: React.FC = () => {
             <h3 className="font-bold text-white flex items-center gap-2"><Calendar className="w-4 h-4 text-orange-400" /> Ejercicios Fiscales</h3>
             <div className="flex gap-2">
               <input type="number" value={newEjAnio} onChange={(e) => setNewEjAnio(Number(e.target.value))} className="w-28 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white" />
-              <button
-                onClick={() => { setEjercicios([...ejercicios, { id: ejercicios.length + 1, empresa_id: 1, anio: newEjAnio, nombre: `Ejercicio ${newEjAnio}` }]); showToast(`Ejercicio ${newEjAnio} abierto`); }}
-                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold"
-              >
+              <button onClick={() => { setEjercicios([...ejercicios, { id: ejercicios.length + 1, empresa_id: empresaId, anio: newEjAnio, nombre: `Ejercicio ${newEjAnio}` }]); showToast(`Ejercicio ${newEjAnio} abierto`); }} className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">
                 Abrir Nuevo Ejercicio
               </button>
             </div>
@@ -399,17 +507,18 @@ export const DirectorioPage: React.FC = () => {
         </div>
       )}
 
+      {/* CONFIGURACIÓN Y VERIFACTU */}
       {tab === 'config' && (
         <form onSubmit={guardarConfig} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 max-w-3xl text-xs">
-          <h3 className="font-bold text-white text-base">Identidad del Restaurante, Tickets, Pasarela y VERI*FACTU</h3>
+          <h3 className="font-bold text-white text-base">Identidad del Restaurante, Datos Fiscales, Tickets, Pasarela y VERI*FACTU</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
               <label className="text-slate-400">Nombre Comercial (Restaurante / Bar)</label>
-              <input value={cfgForm.nombre_local || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_local: e.target.value })} placeholder="Ej. Bar La Plaza" className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <input value={cfgForm.nombre_local || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_local: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div>
               <label className="text-slate-400">Nombre Fiscal / Propietario</label>
-              <input value={cfgForm.nombre_fiscal || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_fiscal: e.target.value })} placeholder="Ej. Hostelería Moratalla S.L." className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <input value={cfgForm.nombre_fiscal || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_fiscal: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div>
               <label className="text-slate-400">CIF / NIF</label>
@@ -420,37 +529,26 @@ export const DirectorioPage: React.FC = () => {
               <input value={cfgForm.telefono || ''} onChange={(e) => setCfgForm({ ...cfgForm, telefono: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div className="sm:col-span-2">
-              <label className="text-slate-400">Dirección</label>
+              <label className="text-slate-400">Dirección Fiscal Completa</label>
               <input value={cfgForm.direccion || ''} onChange={(e) => setCfgForm({ ...cfgForm, direccion: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div className="sm:col-span-2">
               <label className="text-slate-400">Eslogan o Cita del Día</label>
-              <input value={cfgForm.eslogan || ''} onChange={(e) => setCfgForm({ ...cfgForm, eslogan: e.target.value })} placeholder="Ej. Cocina tradicional y tapas de nuestra tierra" className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <input value={cfgForm.eslogan || ''} onChange={(e) => setCfgForm({ ...cfgForm, eslogan: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
               <label className="text-slate-300 font-semibold block">Logotipo del Restaurante (URL o subir imagen)</label>
               <div className="flex flex-wrap items-center gap-3">
-                <img src={cfgForm.logo_url || './icon.svg'} alt="Preview Logo" className="w-12 h-12 rounded-xl object-contain bg-slate-900 border border-slate-700 p-1" />
-                <input
-                  value={cfgForm.logo_url || ''}
-                  onChange={(e) => setCfgForm({ ...cfgForm, logo_url: e.target.value })}
-                  placeholder="https://... o sube una imagen"
-                  className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
-                />
+                <img src={cfgForm.logo_url || './logo-moratalla-restaurante.jpg'} alt="Preview Logo" className="w-12 h-12 rounded-xl object-cover bg-slate-900 border border-slate-700" />
+                <input value={cfgForm.logo_url || ''} onChange={(e) => setCfgForm({ ...cfgForm, logo_url: e.target.value })} placeholder="https://... o sube una imagen" className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
                 <label className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer">
                   Subir Logo
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      const reader = new FileReader();
-                      reader.onload = () => setCfgForm({ ...cfgForm, logo_url: String(reader.result || '') });
-                      reader.readAsDataURL(file);
-                    }}
-                  />
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => {
+                    const file = e.target.files?.[0]; if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => setCfgForm({ ...cfgForm, logo_url: String(reader.result || '') });
+                    reader.readAsDataURL(file);
+                  }} />
                 </label>
               </div>
             </div>
@@ -480,7 +578,7 @@ export const DirectorioPage: React.FC = () => {
             </div>
             <div>
               <label className="text-slate-400">Clave Pública Stripe / Comercio Redsys</label>
-              <input value={cfgForm.stripe_public_key || ''} onChange={(e) => setCfgForm({ ...cfgForm, stripe_public_key: e.target.value })} placeholder="pk_test_... o FUC Redsys" className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <input value={cfgForm.stripe_public_key || ''} onChange={(e) => setCfgForm({ ...cfgForm, stripe_public_key: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
           </div>
 
@@ -513,12 +611,7 @@ export const DirectorioPage: React.FC = () => {
           </div>
 
           <div className="border-t border-slate-800 pt-4 space-y-3">
-            <h4 className="font-bold text-amber-400 text-sm flex items-center gap-2">
-              <Clock className="w-4 h-4" /> Temporizadores de Inactividad por Tipo de Usuario (minutos)
-            </h4>
-            {!esAdmin && (
-              <p className="text-amber-300 text-[11px]">Solo el Superusuario o Administrador puede modificar los tiempos de expiración de sesión.</p>
-            )}
+            <h4 className="font-bold text-amber-400 text-sm flex items-center gap-2"><Clock className="w-4 h-4" /> Temporizadores de Inactividad por Tipo de Usuario (minutos)</h4>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
                 { key: 'timeout_superusuario', label: 'Superusuario (Dueño)' },
@@ -530,15 +623,7 @@ export const DirectorioPage: React.FC = () => {
               ].map((t) => (
                 <div key={t.key}>
                   <label className="text-slate-400">{t.label}</label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={480}
-                    disabled={!esAdmin}
-                    value={(cfgForm as any)[t.key] ?? 15}
-                    onChange={(e) => setCfgForm({ ...cfgForm, [t.key]: Number(e.target.value) })}
-                    className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white disabled:opacity-50"
-                  />
+                  <input type="number" min={1} max={480} disabled={!esAdmin} value={(cfgForm as any)[t.key] ?? 15} onChange={(e) => setCfgForm({ ...cfgForm, [t.key]: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white disabled:opacity-50" />
                 </div>
               ))}
             </div>
@@ -548,6 +633,133 @@ export const DirectorioPage: React.FC = () => {
             <Save className="w-4 h-4" /> Guardar Configuración
           </button>
         </form>
+      )}
+
+      {/* MODAL CRUD UNIFICADO DE DATOS FISCALES Y CONTACTO */}
+      {editModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
+          <form onSubmit={guardarEntidad} className="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-2xl space-y-4 text-xs my-auto">
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-base">
+                {editModal.data.id ? 'Editar' : 'Nuevo'} ({editModal.tipo}) — Datos Fiscales y de Contacto
+              </h3>
+              <button type="button" onClick={() => setEditModal(null)} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-slate-400">Nombre Comercial / Personal *</label>
+                <input required value={editModal.data.nombre || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, nombre: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Razón Social / Nombre Jurídico o Completo</label>
+                <input value={editModal.data.nombre_fiscal || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, nombre_fiscal: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">NIF / CIF / NIE</label>
+                <input value={editModal.data.nif || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, nif: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">IBAN / Cuenta Bancaria</label>
+                <input value={editModal.data.iban || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, iban: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-slate-400">Domicilio / Dirección Completa</label>
+                <input value={editModal.data.direccion || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, direccion: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Código Postal (CP)</label>
+                <input value={editModal.data.codigo_postal || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, codigo_postal: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Población / Localidad</label>
+                <input value={editModal.data.poblacion || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, poblacion: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Provincia</label>
+                <input value={editModal.data.provincia || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, provincia: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">País</label>
+                <input value={editModal.data.pais || 'España'} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, pais: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Teléfono Fijo</label>
+                <input value={editModal.data.telefono || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, telefono: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Móvil</label>
+                <input value={editModal.data.movil || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, movil: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Email</label>
+                <input type="email" value={editModal.data.email || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, email: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Web</label>
+                <input value={editModal.data.web || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, web: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Apartado de Correos</label>
+                <input value={editModal.data.apartado_correos || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, apartado_correos: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+
+              {editModal.tipo === 'clientes' && (
+                <div>
+                  <label className="text-slate-400">PIN Carta Web</label>
+                  <input value={editModal.data.pin_web || '1234'} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, pin_web: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                </div>
+              )}
+              {editModal.tipo === 'proveedores' && (
+                <div>
+                  <label className="text-slate-400">Condiciones de Pago</label>
+                  <input value={editModal.data.condiciones_pago || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, condiciones_pago: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                </div>
+              )}
+              {editModal.tipo === 'acreedores' && (
+                <div>
+                  <label className="text-slate-400">Categoría de Gasto</label>
+                  <input value={editModal.data.categoria || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, categoria: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                </div>
+              )}
+              {editModal.tipo === 'empleados' && (
+                <>
+                  <div>
+                    <label className="text-slate-400">Rol / Tipo Usuario</label>
+                    <select value={editModal.data.rol || 'camarero'} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, rol: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                      <option value="superusuario">Superusuario (Dueño)</option>
+                      <option value="admin">Administrador</option>
+                      <option value="camarero">Camarero</option>
+                      <option value="cocinero">Cocinero</option>
+                      <option value="barra">Barra</option>
+                      <option value="cajero">Cajero / TPV</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400">Perfil de Privilegios</label>
+                    <select value={editModal.data.perfil_id || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, perfil_id: Number(e.target.value) } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">
+                      {perfiles.map((pf) => <option key={pf.id} value={pf.id}>{pf.nombre}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-slate-400">PIN / Contraseña *</label>
+                    <input required value={editModal.data.pin || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, pin: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                  </div>
+                </>
+              )}
+
+              <div className="sm:col-span-2">
+                <label className="text-slate-400">Notas / Observaciones</label>
+                <textarea rows={2} value={editModal.data.notas || ''} onChange={(e) => setEditModal({ ...editModal, data: { ...editModal.data, notas: e.target.value } })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={() => setEditModal(null)} className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold">Cancelar</button>
+              <button type="submit" className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold">Guardar Cambios</button>
+            </div>
+          </form>
+        </div>
       )}
     </div>
   );

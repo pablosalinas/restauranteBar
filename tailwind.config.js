@@ -1,16 +1,16 @@
 /** @type {import('tailwindcss').Config} */
-const morningGlow = {
-  50: '#FFF8F1',
-  100: '#FFE8D4',
-  200: '#FFD0A8',
-  300: '#FDBA7C',
-  400: '#F8BC7E',
-  500: '#F6AE65', // Morning Glow corporativo
-  600: '#E5913D',
-  700: '#C47124',
-  800: '#9A541C',
-  900: '#783F16',
-  950: '#431F07',
+const morningGlowBlue = {
+  50: '#F0F9FF',
+  100: '#E0F2FE',
+  200: '#BAE6FD',
+  300: '#7DD3FC',
+  400: '#38BDF8',
+  500: '#0EA5E9', // Azul Morning Glow luminoso
+  600: '#0284C7',
+  700: '#0369A1',
+  800: '#075985',
+  900: '#0C4A6E',
+  950: '#082F49',
 };
 
 export default {
@@ -18,8 +18,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        brand: morningGlow,
-        orange: morningGlow,
+        brand: morningGlowBlue,
+        orange: morningGlowBlue,
       },
     },
   },

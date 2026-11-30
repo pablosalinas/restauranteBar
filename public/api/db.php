@@ -329,6 +329,78 @@ function init_schema(PDO $pdo): void {
             activo INTEGER NOT NULL DEFAULT 1
         );
     ");
+
+    // Migraciones estrictamente aditivas para bases de datos ya existentes en producción
+    $fiscalCols = [
+        'nombre_fiscal' => "TEXT NOT NULL DEFAULT ''",
+        'nif' => "TEXT NOT NULL DEFAULT ''",
+        'direccion' => "TEXT NOT NULL DEFAULT ''",
+        'codigo_postal' => "TEXT NOT NULL DEFAULT ''",
+        'poblacion' => "TEXT NOT NULL DEFAULT ''",
+        'provincia' => "TEXT NOT NULL DEFAULT ''",
+        'pais' => "TEXT NOT NULL DEFAULT 'España'",
+        'telefono' => "TEXT NOT NULL DEFAULT ''",
+        'movil' => "TEXT NOT NULL DEFAULT ''",
+        'email' => "TEXT NOT NULL DEFAULT ''",
+        'web' => "TEXT NOT NULL DEFAULT ''",
+        'apartado_correos' => "TEXT NOT NULL DEFAULT ''",
+        'iban' => "TEXT NOT NULL DEFAULT ''",
+        'notas' => "TEXT NOT NULL DEFAULT ''",
+    ];
+    foreach (['empresas', 'clientes', 'proveedores', 'acreedores', 'empleados'] as $tbl) {
+        ensure_columns($pdo, $tbl, $fiscalCols);
+    }
+    ensure_columns($pdo, 'empleados', ['perfil_id' => 'INTEGER']);
+    ensure_columns($pdo, 'documentos_venta', [
+        'camarero_inicial' => "TEXT NOT NULL DEFAULT ''",
+        'fecha_inicio_comanda' => "TEXT NOT NULL DEFAULT ''",
+        'fecha_fin_comanda' => "TEXT NOT NULL DEFAULT ''",
+        'verifactu_estado' => "TEXT NOT NULL DEFAULT 'pendiente'",
+        'verifactu_hash' => "TEXT NOT NULL DEFAULT ''",
+        'verifactu_hash_anterior' => "TEXT NOT NULL DEFAULT ''",
+        'verifactu_qr_url' => "TEXT NOT NULL DEFAULT ''",
+        'verifactu_csv' => "TEXT NOT NULL DEFAULT ''",
+        'verifactu_fecha_envio' => "TEXT NOT NULL DEFAULT ''",
+    ]);
+
+    // Garantizar que siempre exista empresa 1, perfiles base y superusuario (incluso en BDs previas)
+    if ((int)$pdo->query("SELECT COUNT(*) FROM empresas WHERE activo = 1")->fetchColumn() === 0) {
+        $pdo->prepare("INSERT INTO empresas (id, nombre, nombre_fiscal, cif, nif) VALUES (1, ?, ?, ?, ?)")
+            ->execute(['Restaurante y Bar Moratalla', 'Hostelería Moratalla S.L.', 'B30123456', 'B30123456']);
+    }
+    if ((int)$pdo->query("SELECT COUNT(*) FROM perfiles WHERE activo = 1")->fetchColumn() === 0) {
+        $full = json_encode([
+            'resumen' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'plano' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'tpv' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'comandas' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'cocina' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'barra' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'carta-web' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'compras' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'facturacion' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'catalogo' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+            'directorio' => ['acceso'=>true,'consultar'=>true,'insertar'=>true,'modificar'=>true,'borrar'=>true,'imprimir'=>true],
+        ]);
+        $pdo->prepare("INSERT INTO perfiles (nombre, descripcion, permisos_json) VALUES (?, ?, ?)")
+            ->execute(['Administrador Total', 'Acceso completo a gestión y configuración', $full]);
+    }
+    if ((int)$pdo->query("SELECT COUNT(*) FROM empleados WHERE activo = 1 AND rol = 'superusuario'")->fetchColumn() === 0) {
+        $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono, email) VALUES (?, 'superusuario', 1, '9999', '600000000', 'dueno@moratalla-murcia.com')")
+            ->execute(['Dueño (Superusuario)']);
+    }
+}
+
+function ensure_columns(PDO $pdo, string $table, array $cols): void {
+    $existing = [];
+    foreach ($pdo->query("PRAGMA table_info({$table})")->fetchAll() as $row) {
+        $existing[$row['name']] = true;
+    }
+    foreach ($cols as $name => $def) {
+        if (!isset($existing[$name])) {
+            $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$name} {$def}");
+        }
+    }
 }
 
 function seed_initial_data(PDO $pdo): void {

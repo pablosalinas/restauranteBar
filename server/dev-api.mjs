@@ -234,11 +234,20 @@ const server = http.createServer(async (req, res) => {
     if (route === '/empresas') {
       if (method === 'GET') return send(db.empresas.filter((x) => x.activo === 1));
       if (method === 'POST') {
-        const emp = { id: nextId(db.empresas), nombre: body.nombre, cif: body.cif || '', activo: 1 };
+        const emp = { id: nextId(db.empresas), ...body, activo: 1 };
         db.empresas.push(emp);
-        db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, cif: emp.cif };
+        db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, nombre_fiscal: emp.nombre_fiscal || emp.nombre, cif: emp.nif || emp.cif || '' };
         saveDB(db);
         return send(emp, 201);
+      }
+    }
+    const mEmp = route.match(/^\/empresas\/(\d+)$/);
+    if (mEmp) {
+      const id = Number(mEmp[1]);
+      const idx = db.empresas.findIndex((x) => x.id === id);
+      if (idx !== -1) {
+        if (method === 'PUT') { db.empresas[idx] = { ...db.empresas[idx], ...body, id }; saveDB(db); return send({ ok: true }); }
+        if (method === 'POST' && body._action === 'delete') { db.empresas[idx].activo = 0; saveDB(db); return send({ ok: true }); }
       }
     }
 

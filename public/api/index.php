@@ -49,6 +49,31 @@ function soft_delete(PDO $pdo, string $table, int $id): void {
     json_res(['ok' => true, 'id' => $id]);
 }
 
+function upsert_entity(PDO $pdo, string $table, array $body, array $extraCols = [], ?int $id = null): int {
+    $baseCols = [
+        'nombre', 'nombre_fiscal', 'nif', 'direccion', 'codigo_postal',
+        'poblacion', 'provincia', 'pais', 'telefono', 'movil',
+        'email', 'web', 'apartado_correos', 'iban', 'notas',
+    ];
+    $cols = array_values(array_unique(array_merge($baseCols, $extraCols)));
+    $vals = [];
+    foreach ($cols as $c) {
+        if ($c === 'pais') $vals[] = $body[$c] ?? 'España';
+        elseif ($c === 'cif') $vals[] = $body['cif'] ?? $body['nif'] ?? '';
+        else $vals[] = $body[$c] ?? null;
+    }
+    if ($id === null) {
+        $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+        $colList = implode(', ', $cols);
+        $pdo->prepare("INSERT INTO {$table} ({$colList}) VALUES ({$placeholders})")->execute($vals);
+        return (int)$pdo->lastInsertId();
+    }
+    $sets = implode(', ', array_map(fn($c) => "{$c} = ?", $cols));
+    $vals[] = $id;
+    $pdo->prepare("UPDATE {$table} SET {$sets} WHERE id = ?")->execute($vals);
+    return $id;
+}
+
 try {
     $pdo = get_db();
 
@@ -60,18 +85,23 @@ try {
     if ($path === '/empresas') {
         if ($method === 'GET') json_res(crud_list($pdo, 'empresas', 'id ASC'));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO empresas (nombre, cif) VALUES (?, ?)");
-            $stmt->execute([$body['nombre'], $body['cif'] ?? '']);
-            $newId = (int)$pdo->lastInsertId();
-            // Inicializar configuración base para el nuevo restaurante
+            $id = upsert_entity($pdo, 'empresas', $body, ['cif']);
             $baseCfg = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
             $ins = $pdo->prepare("INSERT OR IGNORE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)");
             foreach ($baseCfg as $r) {
-                $val = $r['clave'] === 'nombre_local' ? $body['nombre'] : ($r['clave'] === 'cif' ? ($body['cif'] ?? '') : $r['valor']);
-                $ins->execute([$newId, $r['clave'], $val]);
+                $val = $r['clave'] === 'nombre_local' ? $body['nombre'] : ($r['clave'] === 'nombre_fiscal' ? ($body['nombre_fiscal'] ?? $body['nombre']) : ($r['clave'] === 'cif' ? ($body['nif'] ?? $body['cif'] ?? '') : $r['valor']));
+                $ins->execute([$id, $r['clave'], $val]);
             }
-            json_res(['id' => $newId, 'nombre' => $body['nombre'], 'cif' => $body['cif'] ?? '', 'activo' => 1], 201);
+            json_res($pdo->query("SELECT * FROM empresas WHERE id = {$id}")->fetch(), 201);
         }
+    }
+    if (preg_match('#^/empresas/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            upsert_entity($pdo, 'empresas', $body, ['cif'], $id);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empresas', $id);
     }
 
     // --- CONFIGURACION POR EMPRESA/RESTAURANTE ---
@@ -233,65 +263,42 @@ try {
     if ($path === '/clientes') {
         if ($method === 'GET') json_res(crud_list($pdo, 'clientes', 'nombre ASC'));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO clientes (nombre, nif, telefono, email, direccion, pin_web, puntos, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['nif'] ?? '', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '', $body['pin_web'] ?? '1234', (int)($body['puntos'] ?? 0), $body['notas'] ?? '']);
-            $id = (int)$pdo->lastInsertId();
-            $c = $pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch();
-            json_res($c, 201);
+            $id = upsert_entity($pdo, 'clientes', $body, ['pin_web', 'puntos']);
+            json_res($pdo->query("SELECT * FROM clientes WHERE id = {$id}")->fetch(), 201);
         }
     }
     if ($path === '/clientes/login' && $method === 'POST') {
         $ident = trim($body['identificador'] ?? '');
         $pin = trim($body['pin'] ?? '');
-        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (telefono = ? OR email = ? OR nif = ?) AND pin_web = ? LIMIT 1");
-        $stmt->execute([$ident, $ident, $ident, $pin]);
+        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (telefono = ? OR movil = ? OR email = ? OR nif = ?) AND pin_web = ? LIMIT 1");
+        $stmt->execute([$ident, $ident, $ident, $ident, $pin]);
         $c = $stmt->fetch();
         if (!$c) json_res(['error' => 'Cliente no encontrado o PIN incorrecto'], 401);
         json_res($c);
     }
     if (preg_match('#^/clientes/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') {
-            $pdo->prepare("UPDATE clientes SET nombre=?, nif=?, telefono=?, email=?, direccion=?, pin_web=?, puntos=?, notas=? WHERE id=?")
-                ->execute([$body['nombre'], $body['nif'] ?? '', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '', $body['pin_web'] ?? '1234', (int)($body['puntos'] ?? 0), $body['notas'] ?? '', $id]);
-            json_res(['ok' => true]);
-        }
+        if ($method === 'PUT') { upsert_entity($pdo, 'clientes', $body, ['pin_web', 'puntos'], $id); json_res(['ok' => true]); }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'clientes', $id);
     }
 
     if ($path === '/proveedores') {
         if ($method === 'GET') json_res(crud_list($pdo, 'proveedores', 'nombre ASC'));
-        if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO proveedores (nombre, nif, telefono, email, direccion, condiciones_pago) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['nif'] ?? '', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '', $body['condiciones_pago'] ?? '30 días']);
-            json_res(['id' => (int)$pdo->lastInsertId()], 201);
-        }
+        if ($method === 'POST') { $id = upsert_entity($pdo, 'proveedores', $body, ['condiciones_pago']); json_res(['id' => $id], 201); }
     }
     if (preg_match('#^/proveedores/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') {
-            $pdo->prepare("UPDATE proveedores SET nombre=?, nif=?, telefono=?, email=?, direccion=?, condiciones_pago=? WHERE id=?")
-                ->execute([$body['nombre'], $body['nif'] ?? '', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '', $body['condiciones_pago'] ?? '', $id]);
-            json_res(['ok' => true]);
-        }
+        if ($method === 'PUT') { upsert_entity($pdo, 'proveedores', $body, ['condiciones_pago'], $id); json_res(['ok' => true]); }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'proveedores', $id);
     }
 
     if ($path === '/acreedores') {
         if ($method === 'GET') json_res(crud_list($pdo, 'acreedores', 'nombre ASC'));
-        if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO acreedores (nombre, nif, categoria, telefono, email, direccion) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['nif'] ?? '', $body['categoria'] ?? 'Suministros', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '']);
-            json_res(['id' => (int)$pdo->lastInsertId()], 201);
-        }
+        if ($method === 'POST') { $id = upsert_entity($pdo, 'acreedores', $body, ['categoria']); json_res(['id' => $id], 201); }
     }
     if (preg_match('#^/acreedores/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') {
-            $pdo->prepare("UPDATE acreedores SET nombre=?, nif=?, categoria=?, telefono=?, email=?, direccion=? WHERE id=?")
-                ->execute([$body['nombre'], $body['nif'] ?? '', $body['categoria'] ?? '', $body['telefono'] ?? '', $body['email'] ?? '', $body['direccion'] ?? '', $id]);
-            json_res(['ok' => true]);
-        }
+        if ($method === 'PUT') { upsert_entity($pdo, 'acreedores', $body, ['categoria'], $id); json_res(['ok' => true]); }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'acreedores', $id);
     }
 
@@ -319,18 +326,14 @@ try {
 
     if ($path === '/empleados') {
         if ($method === 'GET') json_res(crud_list($pdo, 'empleados', 'nombre ASC'));
-        if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO empleados (nombre, rol, perfil_id, pin, telefono, email) VALUES (?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['rol'] ?? 'camarero', $body['perfil_id'] ?? null, $body['pin'] ?? '0000', $body['telefono'] ?? '', $body['email'] ?? '']);
-            json_res(['id' => (int)$pdo->lastInsertId()], 201);
-        }
+        if ($method === 'POST') { $id = upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin']); json_res(['id' => $id], 201); }
     }
     if ($path === '/empleados/login' && $method === 'POST') {
         $pin = trim($body['pin'] ?? '');
         $ident = trim($body['identificador'] ?? '');
         if ($ident !== '') {
-            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ?) AND pin = ? LIMIT 1");
-            $stmt->execute([$ident, $ident, $ident, $pin]);
+            $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND (LOWER(nombre) = LOWER(?) OR LOWER(email) = LOWER(?) OR telefono = ? OR movil = ?) AND pin = ? LIMIT 1");
+            $stmt->execute([$ident, $ident, $ident, $ident, $pin]);
         } else {
             $stmt = $pdo->prepare("SELECT * FROM empleados WHERE activo = 1 AND pin = ? LIMIT 1");
             $stmt->execute([$pin]);
@@ -347,11 +350,7 @@ try {
     }
     if (preg_match('#^/empleados/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') {
-            $pdo->prepare("UPDATE empleados SET nombre=?, rol=?, perfil_id=?, pin=?, telefono=?, email=? WHERE id=?")
-                ->execute([$body['nombre'], $body['rol'], $body['perfil_id'] ?? null, $body['pin'], $body['telefono'] ?? '', $body['email'] ?? '', $id]);
-            json_res(['ok' => true]);
-        }
+        if ($method === 'PUT') { upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin'], $id); json_res(['ok' => true]); }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empleados', $id);
     }
 

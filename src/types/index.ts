@@ -115,50 +115,54 @@ export interface Articulo {
   activo: number;
 }
 
-export interface Cliente {
-  id: number;
+export interface DatosFiscalesContacto {
   nombre: string;
+  nombre_fiscal?: string;
   nif: string;
-  telefono: string;
-  email: string;
   direccion: string;
-  pin_web: string;
-  puntos: number;
-  notas: string;
+  codigo_postal?: string;
+  poblacion?: string;
+  provincia?: string;
+  pais?: string;
+  telefono: string;
+  movil?: string;
+  email: string;
+  web?: string;
+  apartado_correos?: string;
+  iban?: string;
+  notas?: string;
+}
+
+export interface Empresa extends DatosFiscalesContacto {
+  id: number;
   activo: number;
 }
 
-export interface Proveedor {
+export interface Cliente extends DatosFiscalesContacto {
   id: number;
-  nombre: string;
-  nif: string;
-  telefono: string;
-  email: string;
-  direccion: string;
+  pin_web: string;
+  puntos: number;
+  activo: number;
+}
+
+export interface Proveedor extends DatosFiscalesContacto {
+  id: number;
   condiciones_pago: string;
   activo: number;
 }
 
-export interface Acreedor {
+export interface Acreedor extends DatosFiscalesContacto {
   id: number;
-  nombre: string;
-  nif: string;
   categoria: string;
-  telefono: string;
-  email: string;
-  direccion: string;
   activo: number;
 }
 
-export interface Empleado {
+export interface Empleado extends DatosFiscalesContacto {
   id: number;
-  nombre: string;
   rol: RolEmpleado;
   perfil_id?: number | null;
   permisos?: Record<string, PermisoNodo>;
   pin: string;
-  telefono: string;
-  email: string;
   activo: number;
 }
 

@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 :root {
-  --color-morning-glow: #F6AE65;
-  --color-morning-glow-soft: #FFE8D4;
-  --color-morning-glow-deep: #E5913D;
+  --color-morning-glow: #0EA5E9;
+  --color-morning-glow-soft: #E0F2FE;
+  --color-morning-glow-deep: #0284C7;
 }
 
 @layer utilities {
