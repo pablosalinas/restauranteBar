@@ -253,20 +253,59 @@ export const CatalogoPage: React.FC = () => {
               </div>
 
               {/* Desplegable de Alérgenos desde tabla maestra */}
-              <div className="col-span-2 relative">
-                <label className="text-slate-400 block mb-1">Alérgenos (selecciona del desplegable)</label>
-                <button
-                  type="button"
-                  onClick={() => setAlergenosDropOpen(!alergenosDropOpen)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-left text-white flex justify-between items-center"
-                >
-                  <span className="truncate">
-                    {selectedAlergenos.length ? selectedAlergenos.join(', ') : 'Sin alérgenos seleccionados'}
-                  </span>
-                  <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                </button>
+              <div className="col-span-2 space-y-2">
+                <label className="text-slate-400 block">Alérgenos (elige 1 o varios del desplegable)</label>
+                <div className="flex gap-2">
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val && !selectedAlergenos.includes(val)) toggleAlergenoEnPlato(val);
+                    }}
+                    className="flex-1 px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white"
+                  >
+                    <option value="">+ Seleccionar alérgeno del desplegable...</option>
+                    {alergenosList.map((al) => (
+                      <option key={al.id} value={al.nombre} disabled={selectedAlergenos.includes(al.nombre)}>
+                        {al.icono} {al.nombre} {selectedAlergenos.includes(al.nombre) ? '(Ya añadido)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setAlergenosDropOpen(!alergenosDropOpen)}
+                    className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold flex items-center gap-1 shrink-0"
+                  >
+                    {alergenosDropOpen ? 'Ocultar lista' : 'Ver todos'} <ChevronDown className="w-4 h-4" />
+                  </button>
+                </div>
+
+                {selectedAlergenos.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedAlergenos.map((nom) => {
+                      const found = alergenosList.find((x) => x.nombre === nom);
+                      return (
+                        <span
+                          key={nom}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-200 font-semibold"
+                        >
+                          {found?.icono || '⚠️'} {nom}
+                          <button
+                            type="button"
+                            onClick={() => toggleAlergenoEnPlato(nom)}
+                            className="text-amber-300 hover:text-white font-bold ml-0.5"
+                            title="Quitar"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+
                 {alergenosDropOpen && (
-                  <div className="mt-1 p-2.5 rounded-xl bg-slate-950 border border-slate-700 grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto">
+                  <div className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-48 overflow-y-auto">
                     {alergenosList.map((al) => {
                       const checked = selectedAlergenos.includes(al.nombre);
                       return (
