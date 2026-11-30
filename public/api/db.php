@@ -213,6 +213,9 @@ function init_schema(PDO $pdo): void {
             efectivo_entregado REAL NOT NULL DEFAULT 0,
             cambio REAL NOT NULL DEFAULT 0,
             fecha TEXT NOT NULL,
+            camarero_inicial TEXT NOT NULL DEFAULT '',
+            fecha_inicio_comanda TEXT NOT NULL DEFAULT '',
+            fecha_fin_comanda TEXT NOT NULL DEFAULT '',
             verifactu_estado TEXT NOT NULL DEFAULT 'pendiente',
             verifactu_hash TEXT NOT NULL DEFAULT '',
             verifactu_hash_anterior TEXT NOT NULL DEFAULT '',
@@ -330,7 +333,10 @@ function init_schema(PDO $pdo): void {
 
 function seed_initial_data(PDO $pdo): void {
     $cfg = [
-        'nombre_local' => 'Restaurante & Bar Moratalla',
+        'nombre_local' => 'Restaurante y Bar Moratalla',
+        'nombre_fiscal' => 'Hostelería Moratalla S.L.',
+        'logo_url' => '',
+        'eslogan' => 'Cocina tradicional y tapas de nuestra tierra',
         'cif' => 'B30123456',
         'direccion' => 'C/ Mayor, 12 — 30440 Moratalla (Murcia)',
         'telefono' => '968 730 000',
@@ -341,6 +347,9 @@ function seed_initial_data(PDO $pdo): void {
         'stripe_public_key' => '',
         'redsys_merchant_code' => '',
         'pie_ticket' => '¡Gracias por su visita! IVA incluido.',
+        'texto_proteccion_datos' => 'En cumplimiento del RGPD (UE) 2016/679 y la LOPDGDD 3/2018, sus datos serán tratados únicamente para la gestión fiscal y de facturación del establecimiento.',
+        'mostrar_camarero_ticket' => '1',
+        'mostrar_fechas_comanda_ticket' => '1',
         'verifactu_activo' => '1',
         'verifactu_entorno' => 'pruebas',
         'verifactu_software_id' => 'RB-VERIFACTU-2026',

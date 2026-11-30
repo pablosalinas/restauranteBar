@@ -29,6 +29,9 @@ export interface PerfilUsuario {
 
 export interface Configuracion {
   nombre_local: string;
+  nombre_fiscal?: string;
+  logo_url?: string;
+  eslogan?: string;
   cif: string;
   direccion: string;
   telefono: string;
@@ -39,6 +42,9 @@ export interface Configuracion {
   stripe_public_key: string;
   redsys_merchant_code: string;
   pie_ticket: string;
+  texto_proteccion_datos?: string;
+  mostrar_camarero_ticket?: string;
+  mostrar_fechas_comanda_ticket?: string;
   verifactu_activo?: string;
   verifactu_entorno?: 'pruebas' | 'produccion';
   verifactu_software_id?: string;
@@ -224,6 +230,9 @@ export interface DocumentoVenta {
   efectivo_entregado: number;
   cambio: number;
   fecha: string;
+  camarero_inicial?: string;
+  fecha_inicio_comanda?: string;
+  fecha_fin_comanda?: string;
   verifactu_estado?: 'pendiente' | 'enviado' | 'aceptado' | 'rechazado' | 'no_aplica';
   verifactu_hash?: string;
   verifactu_hash_anterior?: string;

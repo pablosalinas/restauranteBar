@@ -401,20 +401,75 @@ export const DirectorioPage: React.FC = () => {
 
       {tab === 'config' && (
         <form onSubmit={guardarConfig} className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-5 max-w-3xl text-xs">
-          <h3 className="font-bold text-white text-base">Datos del Establecimiento, Pasarela y VERI*FACTU (AEAT)</h3>
+          <h3 className="font-bold text-white text-base">Identidad del Restaurante, Tickets, Pasarela y VERI*FACTU</h3>
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-slate-400">Nombre del Local</label>
-              <input value={cfgForm.nombre_local || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_local: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              <label className="text-slate-400">Nombre Comercial (Restaurante / Bar)</label>
+              <input value={cfgForm.nombre_local || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_local: e.target.value })} placeholder="Ej. Bar La Plaza" className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            </div>
+            <div>
+              <label className="text-slate-400">Nombre Fiscal / Propietario</label>
+              <input value={cfgForm.nombre_fiscal || ''} onChange={(e) => setCfgForm({ ...cfgForm, nombre_fiscal: e.target.value })} placeholder="Ej. Hostelería Moratalla S.L." className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
             <div>
               <label className="text-slate-400">CIF / NIF</label>
               <input value={cfgForm.cif || ''} onChange={(e) => setCfgForm({ ...cfgForm, cif: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
+            <div>
+              <label className="text-slate-400">Teléfono</label>
+              <input value={cfgForm.telefono || ''} onChange={(e) => setCfgForm({ ...cfgForm, telefono: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            </div>
             <div className="sm:col-span-2">
               <label className="text-slate-400">Dirección</label>
               <input value={cfgForm.direccion || ''} onChange={(e) => setCfgForm({ ...cfgForm, direccion: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             </div>
+            <div className="sm:col-span-2">
+              <label className="text-slate-400">Eslogan o Cita del Día</label>
+              <input value={cfgForm.eslogan || ''} onChange={(e) => setCfgForm({ ...cfgForm, eslogan: e.target.value })} placeholder="Ej. Cocina tradicional y tapas de nuestra tierra" className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            </div>
+            <div className="sm:col-span-2 bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+              <label className="text-slate-300 font-semibold block">Logotipo del Restaurante (URL o subir imagen)</label>
+              <div className="flex flex-wrap items-center gap-3">
+                <img src={cfgForm.logo_url || './icon.svg'} alt="Preview Logo" className="w-12 h-12 rounded-xl object-contain bg-slate-900 border border-slate-700 p-1" />
+                <input
+                  value={cfgForm.logo_url || ''}
+                  onChange={(e) => setCfgForm({ ...cfgForm, logo_url: e.target.value })}
+                  placeholder="https://... o sube una imagen"
+                  className="flex-1 min-w-[180px] px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white"
+                />
+                <label className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-semibold cursor-pointer">
+                  Subir Logo
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => setCfgForm({ ...cfgForm, logo_url: String(reader.result || '') });
+                      reader.readAsDataURL(file);
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-slate-400">Texto Pie de Ticket / Factura</label>
+              <input value={cfgForm.pie_ticket || ''} onChange={(e) => setCfgForm({ ...cfgForm, pie_ticket: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="text-slate-400">Texto Protección de Datos (Pie de Ticket / Factura)</label>
+              <textarea rows={2} value={cfgForm.texto_proteccion_datos || ''} onChange={(e) => setCfgForm({ ...cfgForm, texto_proteccion_datos: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+            </div>
+            <label className="flex items-center gap-2 bg-slate-950 px-3 py-2.5 rounded-xl border border-slate-800 cursor-pointer">
+              <input type="checkbox" checked={cfgForm.mostrar_camarero_ticket !== '0'} onChange={(e) => setCfgForm({ ...cfgForm, mostrar_camarero_ticket: e.target.checked ? '1' : '0' })} />
+              <span className="text-slate-200">Mostrar camarero inicial en ticket/factura</span>
+            </label>
+            <label className="flex items-center gap-2 bg-slate-950 px-3 py-2.5 rounded-xl border border-slate-800 cursor-pointer">
+              <input type="checkbox" checked={cfgForm.mostrar_fechas_comanda_ticket !== '0'} onChange={(e) => setCfgForm({ ...cfgForm, mostrar_fechas_comanda_ticket: e.target.checked ? '1' : '0' })} />
+              <span className="text-slate-200">Mostrar fecha/hora inicio y fin de comanda</span>
+            </label>
             <div>
               <label className="text-slate-400">Modo Pasarela Tarjeta</label>
               <select value={cfgForm.pasarela_modo || 'simulador'} onChange={(e) => setCfgForm({ ...cfgForm, pasarela_modo: e.target.value as any })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white">

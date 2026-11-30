@@ -492,7 +492,19 @@ try {
             $vfQr = "{$aeatHost}/wlpl/TIKE-CONT/ValidarQR?nif=" . urlencode($cifEmisor) . "&numserie=" . urlencode($numCompleto) . "&fecha=" . urlencode(substr($now, 0, 10)) . "&importe=" . number_format($totalRound, 2, '.', '');
             $vfEstado = $vfActivo === '1' ? 'pendiente' : 'no_aplica';
 
-            $stmt = $pdo->prepare("INSERT INTO documentos_venta (serie_id, numero_completo, tipo, comanda_id, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, pagos_detalle, transaccion_pasarela, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $camareroInicial = $body['empleado_nombre'] ?? '';
+            $fechaInicioCmd = $now;
+            if (!empty($body['comanda_id'])) {
+                $cmdInfo = $pdo->prepare("SELECT empleado_nombre, fecha_creacion FROM comandas WHERE id = ?");
+                $cmdInfo->execute([(int)$body['comanda_id']]);
+                $ci = $cmdInfo->fetch();
+                if ($ci) {
+                    if (!empty($ci['empleado_nombre'])) $camareroInicial = $ci['empleado_nombre'];
+                    if (!empty($ci['fecha_creacion'])) $fechaInicioCmd = $ci['fecha_creacion'];
+                }
+            }
+
+            $stmt = $pdo->prepare("INSERT INTO documentos_venta (serie_id, numero_completo, tipo, comanda_id, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, pagos_detalle, transaccion_pasarela, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
                 $serieId, $numCompleto, $body['tipo'] ?? 'TICKET', $body['comanda_id'] ?? null,
                 $body['cliente_id'] ?? null, $body['cliente_nombre'] ?? 'Cliente Contado', $body['cliente_nif'] ?? '',
@@ -500,6 +512,7 @@ try {
                 $body['pagos_detalle'] ?? '', $body['transaccion_pasarela'] ?? '',
                 round($base, 2), round($totalIva, 2), $totalRound,
                 (float)($body['efectivo_entregado'] ?? $total), (float)($body['cambio'] ?? 0), $now,
+                $camareroInicial, $fechaInicioCmd, $now,
                 $vfEstado, $vfHash, $prevHash, $vfQr
             ]);
             $docId = (int)$pdo->lastInsertId();

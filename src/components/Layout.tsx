@@ -49,10 +49,10 @@ export const Layout: React.FC = () => {
       {/* Sidebar Desktop */}
       <aside className="hidden md:flex md:w-64 md:flex-col bg-slate-900 border-r border-slate-800 shrink-0">
         <div className="p-4 border-b border-slate-800 flex items-center gap-3">
-          <img src="./icon.svg" alt="Moratalla Restaurante" className="w-10 h-10 rounded-xl shadow-lg shadow-orange-600/20 shrink-0" />
+          <img src={config?.logo_url || './icon.svg'} alt="Logo Restaurante" className="w-10 h-10 rounded-xl object-cover shadow-lg shadow-orange-600/20 shrink-0" />
           <div className="min-w-0">
             <h1 className="font-bold text-sm truncate text-white">{config?.nombre_local || 'RestauranteBar'}</h1>
-            <p className="text-[11px] text-orange-400 truncate">moratalla-murcia.com</p>
+            <p className="text-[11px] text-orange-400 truncate">{config?.eslogan || 'moratalla-murcia.com'}</p>
           </div>
         </div>
 
@@ -117,7 +117,7 @@ export const Layout: React.FC = () => {
       {/* Topbar Mobile */}
       <header className="md:hidden flex items-center justify-between px-4 py-3 bg-slate-900 border-b border-slate-800 sticky top-0 z-30">
         <div className="flex items-center gap-2">
-          <img src="./icon.svg" alt="Moratalla Restaurante" className="w-8 h-8 rounded-lg" />
+          <img src={config?.logo_url || './icon.svg'} alt="Logo Restaurante" className="w-8 h-8 rounded-lg object-cover" />
           <span className="font-bold text-sm truncate max-w-[160px]">{config?.nombre_local || 'RestauranteBar'}</span>
         </div>
         <div className="flex items-center gap-2">

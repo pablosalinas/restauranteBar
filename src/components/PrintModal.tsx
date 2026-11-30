@@ -36,10 +36,17 @@ export const PrintModal: React.FC<Props> = ({ doc, onClose }) => {
             className={`bg-white text-black p-6 shadow-md ${isFactura ? 'w-full max-w-lg text-xs' : 'w-[300px] font-mono text-xs'}`}
           >
             <div className="text-center border-b border-dashed border-gray-400 pb-3 mb-3">
-              <div className="font-bold text-base uppercase">{config?.nombre_local || 'Restaurante & Bar'}</div>
+              {config?.logo_url && (
+                <img src={config.logo_url} alt="Logo" className="h-12 mx-auto mb-1.5 object-contain" />
+              )}
+              <div className="font-bold text-base uppercase">{config?.nombre_local || 'Restaurante y Bar'}</div>
+              {config?.nombre_fiscal && (
+                <div className="text-[11px] font-semibold">{config.nombre_fiscal}</div>
+              )}
               <div>CIF: {config?.cif}</div>
               <div>{config?.direccion}</div>
               <div>Tel: {config?.telefono}</div>
+              {config?.eslogan && <div className="italic text-[10px] mt-1">"{config.eslogan}"</div>}
             </div>
 
             <div className="mb-3 space-y-0.5">
@@ -48,17 +55,29 @@ export const PrintModal: React.FC<Props> = ({ doc, onClose }) => {
                 <span>{doc.numero_completo}</span>
               </div>
               <div className="flex justify-between">
-                <span>Fecha:</span>
+                <span>Fecha emisión:</span>
                 <span>{doc.fecha}</span>
               </div>
+              {config?.mostrar_fechas_comanda_ticket !== '0' && doc.fecha_inicio_comanda && (
+                <>
+                  <div className="flex justify-between text-[10px]">
+                    <span>Inicio comanda:</span>
+                    <span>{doc.fecha_inicio_comanda}</span>
+                  </div>
+                  <div className="flex justify-between text-[10px]">
+                    <span>Fin / Cobro:</span>
+                    <span>{doc.fecha_fin_comanda || doc.fecha}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between">
                 <span>Cliente:</span>
                 <span>{doc.cliente_nombre} {doc.cliente_nif ? `(${doc.cliente_nif})` : ''}</span>
               </div>
-              {doc.empleado_nombre && (
+              {config?.mostrar_camarero_ticket !== '0' && (doc.camarero_inicial || doc.empleado_nombre) && (
                 <div className="flex justify-between">
-                  <span>Atendido por:</span>
-                  <span>{doc.empleado_nombre}</span>
+                  <span>Camarero inicial:</span>
+                  <span>{doc.camarero_inicial || doc.empleado_nombre}</span>
                 </div>
               )}
             </div>
@@ -137,8 +156,11 @@ export const PrintModal: React.FC<Props> = ({ doc, onClose }) => {
               </div>
             )}
 
-            <div className="text-center mt-4 pt-2 border-t border-dashed border-gray-400 text-[11px]">
-              {config?.pie_ticket || '¡Gracias por su visita!'}
+            <div className="text-center mt-4 pt-2 border-t border-dashed border-gray-400 text-[11px] space-y-1.5">
+              <div>{config?.pie_ticket || '¡Gracias por su visita!'}</div>
+              {config?.texto_proteccion_datos && (
+                <div className="text-[9px] text-gray-600 leading-tight">{config.texto_proteccion_datos}</div>
+              )}
             </div>
           </div>
         </div>

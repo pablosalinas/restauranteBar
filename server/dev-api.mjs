@@ -14,7 +14,10 @@ function initialData() {
     ],
     configuracion_por_empresa: {},
     configuracion: {
-      nombre_local: 'Restaurante & Bar Moratalla',
+      nombre_local: 'Restaurante y Bar Moratalla',
+      nombre_fiscal: 'Hostelería Moratalla S.L.',
+      logo_url: '',
+      eslogan: 'Cocina tradicional y tapas de nuestra tierra',
       cif: 'B30123456',
       direccion: 'C/ Mayor, 12 — 30440 Moratalla (Murcia)',
       telefono: '968 730 000',
@@ -25,6 +28,9 @@ function initialData() {
       stripe_public_key: '',
       redsys_merchant_code: '',
       pie_ticket: '¡Gracias por su visita! IVA incluido.',
+      texto_proteccion_datos: 'En cumplimiento del RGPD (UE) 2016/679 y la LOPDGDD 3/2018, sus datos serán tratados únicamente para la gestión fiscal y de facturación del establecimiento.',
+      mostrar_camarero_ticket: '1',
+      mostrar_fechas_comanda_ticket: '1',
       verifactu_activo: '1',
       verifactu_entorno: 'pruebas',
       verifactu_software_id: 'RB-VERIFACTU-2026',
@@ -473,6 +479,10 @@ const server = http.createServer(async (req, res) => {
         const vfQr = `${aeatHost}/wlpl/TIKE-CONT/ValidarQR?nif=${encodeURIComponent(cifEmisor)}&numserie=${encodeURIComponent(numCompleto)}&fecha=${encodeURIComponent(now.slice(0, 10))}&importe=${totalRound.toFixed(2)}`;
         const vfEstado = db.configuracion.verifactu_activo === '0' ? 'no_aplica' : 'pendiente';
 
+        const cmdOrig = body.comanda_id ? db.comandas.find((x) => x.id === Number(body.comanda_id)) : null;
+        const camareroInicial = cmdOrig?.empleado_nombre || body.empleado_nombre || '';
+        const fechaInicioComanda = cmdOrig?.fecha_creacion || now;
+
         const doc = {
           id: docId, serie_id: Number(body.serie_id), numero_completo: numCompleto, tipo: body.tipo || 'TICKET',
           comanda_id: body.comanda_id || null, cliente_id: body.cliente_id || null, cliente_nombre: body.cliente_nombre || 'Cliente Contado',
@@ -480,6 +490,7 @@ const server = http.createServer(async (req, res) => {
           metodo_pago: body.metodo_pago || 'efectivo', pagos_detalle: body.pagos_detalle || '', transaccion_pasarela: body.transaccion_pasarela || '',
           base_imponible: Math.round(base * 100) / 100, total_iva: Math.round(totalIva * 100) / 100, total: totalRound,
           efectivo_entregado: Number(body.efectivo_entregado ?? total), cambio: Number(body.cambio || 0), fecha: now,
+          camarero_inicial: camareroInicial, fecha_inicio_comanda: fechaInicioComanda, fecha_fin_comanda: now,
           verifactu_estado: vfEstado, verifactu_hash: vfHash, verifactu_hash_anterior: prevHash, verifactu_qr_url: vfQr,
           verifactu_csv: '', verifactu_fecha_envio: '', activo: 1,
         };
