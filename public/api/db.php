@@ -539,6 +539,9 @@ function init_schema(PDO $pdo): void {
         $stmtAl = $pdo->prepare("INSERT INTO alergenos (nombre, icono, descripcion) VALUES (?, ?, ?)");
         foreach ($alergenosBase as $al) $stmtAl->execute($al);
     }
+    // Desactivar lógicamente posibles duplicados creados por peticiones concurrentes iniciales (sin DELETE)
+    $pdo->exec("UPDATE alergenos SET activo = 0 WHERE activo = 1 AND id NOT IN (SELECT MIN(id) FROM alergenos WHERE activo = 1 GROUP BY LOWER(nombre))");
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_alergenos_nombre_unico ON alergenos(LOWER(nombre)) WHERE activo = 1");
 }
 
 function ensure_columns(PDO $pdo, string $table, array $cols): void {

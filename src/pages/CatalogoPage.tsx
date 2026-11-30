@@ -30,7 +30,8 @@ export const CatalogoPage: React.FC = () => {
     ]);
     setFamilias(f);
     setArticulos(a);
-    setAlergenosList(al);
+    const unicos = al.filter((item, idx, arr) => arr.findIndex((x) => x.nombre.toLowerCase() === item.nombre.toLowerCase()) === idx);
+    setAlergenosList(unicos);
   };
 
   useEffect(() => { cargar(); }, []);
