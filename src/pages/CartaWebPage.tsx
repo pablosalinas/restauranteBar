@@ -6,10 +6,13 @@ import { useApp } from '../context/AppContext';
 
 export const CartaWebPage: React.FC = () => {
   const { empresaId, showToast, refreshGlobal } = useApp();
-  const estIdFromHash = (() => {
+  const { estIdFromHash, mesaIdFromHash } = (() => {
     const q = window.location.hash.split('?')[1] || '';
     const sp = new URLSearchParams(q);
-    return Number(sp.get('establecimiento') || 0);
+    return {
+      estIdFromHash: Number(sp.get('establecimiento') || 0),
+      mesaIdFromHash: Number(sp.get('mesa') || 0),
+    };
   })();
   const establecimientoId = estIdFromHash || empresaId || 1;
   const [estInfo, setEstInfo] = useState<{ id: number; nombre: string; eslogan: string; logo_url: string; direccion: string } | null>(null);
@@ -31,7 +34,7 @@ export const CartaWebPage: React.FC = () => {
   const [familias, setFamilias] = useState<Familia[]>([]);
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [mesas, setMesas] = useState<ElementoPlano[]>([]);
-  const [mesaId, setMesaId] = useState<number>(0);
+  const [mesaId, setMesaId] = useState<number>(mesaIdFromHash || 0);
   const [famActiva, setFamActiva] = useState(0);
   const [busqueda, setBusqueda] = useState('');
   const [carrito, setCarrito] = useState<Array<{ art: Articulo; cant: number }>>([]);
@@ -50,7 +53,15 @@ export const CartaWebPage: React.FC = () => {
       setEstInfo(info);
       setFamilias(f);
       setArticulos(a.filter((x) => x.disponible_web === 1));
-      setMesas(p.filter((x) => x.tipo === 'mesa' || x.tipo === 'barra'));
+      const serv = p.filter((x) => x.tipo === 'mesa' || x.tipo === 'barra');
+      setMesas(serv);
+      if (mesaIdFromHash) {
+        const mQr = serv.find((x) => x.id === mesaIdFromHash);
+        if (mQr) {
+          setMesaId(mQr.id);
+          setTempForm((prev) => ({ ...prev, mesa_nombre: mQr.nombre }));
+        }
+      }
     });
   }, [establecimientoId]);
 
@@ -164,6 +175,11 @@ export const CartaWebPage: React.FC = () => {
             <h2 className="text-xl font-bold text-white">{estInfo?.nombre || 'Carta Digital'}</h2>
             {estInfo?.eslogan && <p className="text-xs text-orange-400 italic">"{estInfo.eslogan}"</p>}
             {estInfo?.direccion && <p className="text-[11px] text-slate-400">{estInfo.direccion}</p>}
+            {mesaId > 0 && mesas.find((m) => m.id === mesaId) && (
+              <div className="inline-block px-3 py-1 rounded-full bg-orange-500/20 border border-orange-500/40 text-orange-300 text-xs font-bold mt-1">
+                Mesa asignada por QR: {mesas.find((m) => m.id === mesaId)?.nombre}
+              </div>
+            )}
             <p className="text-xs text-slate-400 pt-1">Identifícate como cliente de este establecimiento para pedir tu comanda</p>
           </div>
 

@@ -1,18 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Edit3, Plus, Save, ShoppingCart, Trash2, Users, Utensils, X } from 'lucide-react';
+import { Edit3, Plus, Printer, QrCode, Save, ShoppingCart, Trash2, Users, Utensils, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Comanda, ElementoPlano } from '../types';
 import { useApp } from '../context/AppContext';
 
 export const PlanoPage: React.FC = () => {
   const navigate = useNavigate();
-  const { showToast, refreshGlobal } = useApp();
+  const { empresaId, config, showToast, refreshGlobal } = useApp();
   const [elementos, setElementos] = useState<ElementoPlano[]>([]);
   const [comandas, setComandas] = useState<Comanda[]>([]);
   const [editMode, setEditMode] = useState(false);
   const [zonaFiltro, setZonaFiltro] = useState<string>('Todas');
   const [selected, setSelected] = useState<ElementoPlano | null>(null);
+  const [qrMesas, setQrMesas] = useState<ElementoPlano[] | null>(null);
   const [draggingId, setDraggingId] = useState<number | null>(null);
   const [dragOffset, setDragOffset] = useState({ x: 0, y: 0 });
   const [nuevoModal, setNuevoModal] = useState(false);
@@ -117,6 +118,12 @@ export const PlanoPage: React.FC = () => {
             }`}
           >
             {editMode ? <><Save className="w-4 h-4" /> Terminar Edición</> : <><Edit3 className="w-4 h-4" /> Editar Plano</>}
+          </button>
+          <button
+            onClick={() => setQrMesas(elementos.filter((e) => e.tipo !== 'cocina'))}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-sm font-semibold"
+          >
+            <QrCode className="w-4 h-4 text-orange-400" /> Imprimir QRs Mesas
           </button>
           <button
             onClick={() => setNuevoModal(true)}
@@ -233,6 +240,12 @@ export const PlanoPage: React.FC = () => {
                     <ShoppingCart className="w-4 h-4" /> Cobrar en TPV
                   </button>
                 </div>
+                <button
+                  onClick={() => { setQrMesas([selected]); setSelected(null); }}
+                  className="w-full flex items-center justify-center gap-2 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold text-xs"
+                >
+                  <QrCode className="w-4 h-4 text-orange-400" /> Generar e Imprimir QR de {selected.nombre}
+                </button>
 
                 <div className="pt-2 border-t border-slate-800 space-y-2">
                   <div className="text-xs font-semibold text-slate-400">Cambiar estado rápido:</div>
@@ -303,6 +316,56 @@ export const PlanoPage: React.FC = () => {
               Crear en Plano
             </button>
           </form>
+        </div>
+      )}
+
+      {/* Modal Impresión QR de Mesa(s) */}
+      {qrMesas && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-3xl overflow-hidden shadow-2xl my-auto">
+            <div className="p-4 border-b border-slate-800 flex justify-between items-center no-print">
+              <h3 className="font-bold text-white flex items-center gap-2">
+                <QrCode className="w-5 h-5 text-orange-400" /> Códigos QR para Mesas — {config?.nombre_local || 'Restaurante'}
+              </h3>
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => window.print()}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold text-sm"
+                >
+                  <Printer className="w-4 h-4" /> Imprimir
+                </button>
+                <button onClick={() => setQrMesas(null)} className="p-2 text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+              </div>
+            </div>
+            <div className="p-6 bg-slate-800 max-h-[75vh] overflow-y-auto">
+              <div id="print-area" className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                {qrMesas.map((m) => {
+                  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+                  const qrTarget = `${baseUrl}#/carta-web?establecimiento=${empresaId}&mesa=${m.id}`;
+                  return (
+                    <div key={m.id} className="bg-white text-black rounded-2xl p-6 border-2 border-gray-300 text-center space-y-3 break-inside-avoid">
+                      {config?.logo_url && (
+                        <img src={config.logo_url} alt="Logo" className="h-12 mx-auto object-contain" />
+                      )}
+                      <div>
+                        <div className="font-black text-lg uppercase">{config?.nombre_local || 'Restaurante y Bar'}</div>
+                        <div className="text-sm font-bold text-sky-700 mt-0.5">{m.nombre} · {m.zona}</div>
+                      </div>
+                      <img
+                        src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(qrTarget)}`}
+                        alt={`QR ${m.nombre}`}
+                        className="w-44 h-44 mx-auto border border-gray-200 p-1 rounded-xl"
+                      />
+                      <div className="text-xs font-semibold text-gray-700">
+                        Escanea el QR con tu móvil para ver la carta y pedir tu comanda en {m.nombre}
+                      </div>
+                      <div className="text-[10px] text-gray-400 break-all">{qrTarget}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>
