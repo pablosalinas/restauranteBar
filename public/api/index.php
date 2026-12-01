@@ -41,7 +41,12 @@ function next_serie_number(PDO $pdo, int $serieId): string {
     return $s['prefijo'] . str_pad((string)$next, 4, '0', STR_PAD_LEFT);
 }
 
-function crud_list(PDO $pdo, string $table, string $orderBy = 'id DESC'): array {
+function crud_list(PDO $pdo, string $table, string $orderBy = 'id DESC', ?int $empresaId = null): array {
+    if ($empresaId !== null) {
+        $stmt = $pdo->prepare("SELECT * FROM {$table} WHERE activo = 1 AND empresa_id = ? ORDER BY {$orderBy}");
+        $stmt->execute([$empresaId]);
+        return $stmt->fetchAll();
+    }
     return $pdo->query("SELECT * FROM {$table} WHERE activo = 1 ORDER BY {$orderBy}")->fetchAll();
 }
 
@@ -50,6 +55,24 @@ function recalc_saas_log(PDO $pdo, int $logId): void {
     $ivaPct = (float)($pdo->query("SELECT iva_pct FROM saas_logs_facturacion WHERE id = {$logId}")->fetchColumn() ?: 21);
     $tot = round($base * (1 + $ivaPct / 100), 2);
     $pdo->prepare("UPDATE saas_logs_facturacion SET importe_base = ?, total = ? WHERE id = ?")->execute([round($base, 2), $tot, $logId]);
+}
+
+function init_empresa_defaults(PDO $pdo, int $empresaId, string $nombre, string $nombreFiscal, string $cif): void {
+    $baseCfg = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
+    $ins = $pdo->prepare("INSERT OR IGNORE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)");
+    foreach ($baseCfg as $r) {
+        $val = $r['clave'] === 'nombre_local' ? $nombre : ($r['clave'] === 'nombre_fiscal' ? $nombreFiscal : ($r['clave'] === 'cif' ? $cif : $r['valor']));
+        $ins->execute([$empresaId, $r['clave'], $val]);
+    }
+    $seriesBase = [
+        ['TICKET', 'TK-2026-', 'Tickets TPV', 0, 1],
+        ['FACTURA_VENTA', 'FV-2026-', 'Facturas de Venta', 0, 1],
+        ['ALBARAN_COMPRA', 'AL-2026-', 'Albaranes de Compra', 0, 1],
+        ['FACTURA_COMPRA', 'FC-2026-', 'Facturas de Compra', 0, 1],
+        ['FACTURA_ACREEDOR', 'AC-2026-', 'Facturas de Acreedores', 0, 1],
+    ];
+    $stmtS = $pdo->prepare("INSERT INTO series_documentos (empresa_id, tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES (?, ?, ?, ?, ?, ?)");
+    foreach ($seriesBase as $s) $stmtS->execute([$empresaId, ...$s]);
 }
 
 function soft_delete(PDO $pdo, string $table, int $id): void {
@@ -141,6 +164,58 @@ try {
         json_res(get_saas_estado($pdo, $empresaId));
     }
 
+    if ($path === '/establecimiento-publico' && $method === 'GET') {
+        $estId = max(1, (int)($_GET['id'] ?? $empresaId));
+        $emp = $pdo->query("SELECT id, nombre, nombre_fiscal, direccion, telefono FROM empresas WHERE id = {$estId} AND activo = 1")->fetch();
+        $cfgRows = $pdo->query("SELECT clave, valor FROM configuracion_empresa WHERE empresa_id = {$estId}")->fetchAll();
+        $cfg = [];
+        foreach ($cfgRows as $r) $cfg[$r['clave']] = $r['valor'];
+        $mesas = $pdo->query("SELECT id, nombre, zona, tipo FROM elementos_plano WHERE activo = 1 AND empresa_id = {$estId} AND tipo IN ('mesa','barra') ORDER BY id ASC")->fetchAll();
+        json_res([
+            'id' => $estId,
+            'nombre' => $cfg['nombre_local'] ?? ($emp['nombre'] ?? 'Restaurante'),
+            'eslogan' => $cfg['eslogan'] ?? '',
+            'logo_url' => $cfg['logo_url'] ?? '',
+            'direccion' => $cfg['direccion'] ?? ($emp['direccion'] ?? ''),
+            'mesas' => $mesas,
+        ]);
+    }
+
+    // CRUD Usuarios de Administración Principal de la Web (solo superusuario / web_admin / web_usuario)
+    if ($path === '/admin-web/usuarios') {
+        if ($method === 'GET') {
+            $rows = $pdo->query("SELECT * FROM empleados WHERE activo = 1 AND rol IN ('superusuario','web_admin','web_usuario') ORDER BY id ASC")->fetchAll();
+            if ($callerRole !== 'superusuario') {
+                $rows = array_values(array_filter($rows, fn($r) => ($r['rol'] ?? '') !== 'superusuario'));
+            }
+            foreach ($rows as &$r) { $r['pin'] = '••••'; unset($r['pin_hash']); }
+            json_res($rows);
+        }
+        if ($method === 'POST') {
+            $rawPin = trim((string)($body['pin'] ?? '0000')) ?: '0000';
+            $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+            $body['pin'] = '***';
+            $body['empresa_id'] = 0;
+            $id = upsert_entity($pdo, 'empleados', $body, ['empresa_id', 'rol', 'perfil_id', 'pin', 'pin_hash']);
+            json_res(['id' => $id], 201);
+        }
+    }
+    if (preg_match('#^/admin-web/usuarios/(\d+)$#', $path, $m)) {
+        $id = (int)$m[1];
+        if ($method === 'PUT') {
+            $rawPin = trim((string)($body['pin'] ?? ''));
+            $extra = ['rol'];
+            if ($rawPin !== '' && $rawPin !== '***' && $rawPin !== '••••') {
+                $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
+                $body['pin'] = '***';
+                $extra[] = 'pin'; $extra[] = 'pin_hash';
+            }
+            upsert_entity($pdo, 'empleados', $body, $extra, $id);
+            json_res(['ok' => true]);
+        }
+        if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empleados', $id);
+    }
+
     // Bloqueo estricto en modo prueba expirado (solo consulta visual para no-superusuarios)
     $isAuthRoute = in_array($path, ['/empleados/login', '/clientes/login'], true);
     $isSaasRoute = str_starts_with($path, '/saas');
@@ -153,22 +228,20 @@ try {
 
     // --- EMPRESAS ---
     if ($path === '/empresas') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'empresas', 'id ASC'));
+        if ($method === 'GET') {
+            $sql = "SELECT e.*, c.nombre as saas_cliente_nombre FROM empresas e LEFT JOIN saas_clientes c ON e.saas_cliente_id = c.id WHERE e.activo = 1 ORDER BY e.id ASC";
+            json_res($pdo->query($sql)->fetchAll());
+        }
         if ($method === 'POST') {
-            $id = upsert_entity($pdo, 'empresas', $body, ['cif']);
-            $baseCfg = $pdo->query("SELECT clave, valor FROM configuracion")->fetchAll();
-            $ins = $pdo->prepare("INSERT OR IGNORE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)");
-            foreach ($baseCfg as $r) {
-                $val = $r['clave'] === 'nombre_local' ? $body['nombre'] : ($r['clave'] === 'nombre_fiscal' ? ($body['nombre_fiscal'] ?? $body['nombre']) : ($r['clave'] === 'cif' ? ($body['nif'] ?? $body['cif'] ?? '') : $r['valor']));
-                $ins->execute([$id, $r['clave'], $val]);
-            }
+            $id = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id']);
+            init_empresa_defaults($pdo, $id, $body['nombre'], $body['nombre_fiscal'] ?? $body['nombre'], $body['nif'] ?? $body['cif'] ?? '');
             json_res($pdo->query("SELECT * FROM empresas WHERE id = {$id}")->fetch(), 201);
         }
     }
     if (preg_match('#^/empresas/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
         if ($method === 'PUT') {
-            upsert_entity($pdo, 'empresas', $body, ['cif'], $id);
+            upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id'], $id);
             json_res(['ok' => true]);
         }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empresas', $id);
@@ -196,17 +269,17 @@ try {
     // --- DASHBOARD ---
     if ($path === '/dashboard' && $method === 'GET') {
         $hoy = date('Y-m-d');
-        $ventasHoy = $pdo->prepare("SELECT COALESCE(SUM(total),0) as total, COUNT(*) as cnt FROM documentos_venta WHERE activo = 1 AND substr(fecha,1,10) = ?");
-        $ventasHoy->execute([$hoy]);
+        $ventasHoy = $pdo->prepare("SELECT COALESCE(SUM(total),0) as total, COUNT(*) as cnt FROM documentos_venta WHERE activo = 1 AND empresa_id = ? AND substr(fecha,1,10) = ?");
+        $ventasHoy->execute([$empresaId, $hoy]);
         $vh = $ventasHoy->fetch();
 
-        $comandasActivas = (int)$pdo->query("SELECT COUNT(*) FROM comandas WHERE activo = 1 AND estado NOT IN ('cobrada','anulada')")->fetchColumn();
-        $mesasTotales = (int)$pdo->query("SELECT COUNT(*) FROM elementos_plano WHERE activo = 1 AND tipo = 'mesa'")->fetchColumn();
-        $mesasOcupadas = (int)$pdo->query("SELECT COUNT(*) FROM elementos_plano WHERE activo = 1 AND tipo = 'mesa' AND estado != 'libre'")->fetchColumn();
-        $sugPend = (int)$pdo->query("SELECT COUNT(*) FROM sugerencias_compra WHERE activo = 1 AND estado = 'pendiente'")->fetchColumn();
-        $bajoStock = $pdo->query("SELECT a.*, f.nombre as familia_nombre FROM articulos a LEFT JOIN familias f ON a.familia_id = f.id WHERE a.activo = 1 AND a.stock_actual <= a.stock_minimo ORDER BY a.stock_actual ASC LIMIT 12")->fetchAll();
-        $avisos = $pdo->query("SELECT cl.id as linea_id, cl.comanda_id, c.mesa_nombre, cl.articulo_nombre, cl.cantidad, cl.destino FROM comanda_lineas cl JOIN comandas c ON cl.comanda_id = c.id WHERE cl.activo = 1 AND c.activo = 1 AND cl.estado = 'listo' AND cl.aviso_camarero = 1 ORDER BY cl.id DESC")->fetchAll();
-        $topArt = $pdo->query("SELECT descripcion as nombre, SUM(cantidad) as cantidad, SUM(subtotal) as total FROM documentos_venta_lineas WHERE activo = 1 GROUP BY descripcion ORDER BY cantidad DESC LIMIT 6")->fetchAll();
+        $comandasActivas = (int)$pdo->query("SELECT COUNT(*) FROM comandas WHERE activo = 1 AND empresa_id = {$empresaId} AND estado NOT IN ('cobrada','anulada')")->fetchColumn();
+        $mesasTotales = (int)$pdo->query("SELECT COUNT(*) FROM elementos_plano WHERE activo = 1 AND empresa_id = {$empresaId} AND tipo = 'mesa'")->fetchColumn();
+        $mesasOcupadas = (int)$pdo->query("SELECT COUNT(*) FROM elementos_plano WHERE activo = 1 AND empresa_id = {$empresaId} AND tipo = 'mesa' AND estado != 'libre'")->fetchColumn();
+        $sugPend = (int)$pdo->query("SELECT COUNT(*) FROM sugerencias_compra WHERE activo = 1 AND empresa_id = {$empresaId} AND estado = 'pendiente'")->fetchColumn();
+        $bajoStock = $pdo->query("SELECT a.*, f.nombre as familia_nombre FROM articulos a LEFT JOIN familias f ON a.familia_id = f.id WHERE a.activo = 1 AND a.empresa_id = {$empresaId} AND a.stock_actual <= a.stock_minimo ORDER BY a.stock_actual ASC LIMIT 12")->fetchAll();
+        $avisos = $pdo->query("SELECT cl.id as linea_id, cl.comanda_id, c.mesa_nombre, cl.articulo_nombre, cl.cantidad, cl.destino FROM comanda_lineas cl JOIN comandas c ON cl.comanda_id = c.id WHERE cl.activo = 1 AND c.activo = 1 AND c.empresa_id = {$empresaId} AND cl.estado = 'listo' AND cl.aviso_camarero = 1 ORDER BY cl.id DESC")->fetchAll();
+        $topArt = $pdo->query("SELECT l.descripcion as nombre, SUM(l.cantidad) as cantidad, SUM(l.subtotal) as total FROM documentos_venta_lineas l JOIN documentos_venta d ON l.documento_id = d.id WHERE l.activo = 1 AND d.empresa_id = {$empresaId} GROUP BY l.descripcion ORDER BY cantidad DESC LIMIT 6")->fetchAll();
 
         json_res([
             'ventas_hoy' => round((float)$vh['total'], 2),
@@ -223,13 +296,13 @@ try {
 
     // --- SERIES ---
     if ($path === '/series') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'series_documentos', 'tipo ASC, id ASC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'series_documentos', 'tipo ASC, id ASC', $empresaId));
         if ($method === 'POST') {
             if (!empty($body['predeterminada'])) {
-                $pdo->prepare("UPDATE series_documentos SET predeterminada = 0 WHERE tipo = ?")->execute([$body['tipo']]);
+                $pdo->prepare("UPDATE series_documentos SET predeterminada = 0 WHERE empresa_id = ? AND tipo = ?")->execute([$empresaId, $body['tipo']]);
             }
-            $stmt = $pdo->prepare("INSERT INTO series_documentos (tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$body['tipo'], $body['prefijo'], $body['descripcion'] ?? '', (int)($body['ultimo_numero'] ?? 0), !empty($body['predeterminada']) ? 1 : 0]);
+            $stmt = $pdo->prepare("INSERT INTO series_documentos (empresa_id, tipo, prefijo, descripcion, ultimo_numero, predeterminada) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, $body['tipo'], $body['prefijo'], $body['descripcion'] ?? '', (int)($body['ultimo_numero'] ?? 0), !empty($body['predeterminada']) ? 1 : 0]);
             json_res(['id' => (int)$pdo->lastInsertId()], 201);
         }
     }
@@ -237,7 +310,7 @@ try {
         $id = (int)$m[1];
         if ($method === 'PUT') {
             if (!empty($body['predeterminada'])) {
-                $pdo->prepare("UPDATE series_documentos SET predeterminada = 0 WHERE tipo = ?")->execute([$body['tipo']]);
+                $pdo->prepare("UPDATE series_documentos SET predeterminada = 0 WHERE empresa_id = ? AND tipo = ?")->execute([$empresaId, $body['tipo']]);
             }
             $pdo->prepare("UPDATE series_documentos SET tipo=?, prefijo=?, descripcion=?, predeterminada=? WHERE id=?")
                 ->execute([$body['tipo'], $body['prefijo'], $body['descripcion'] ?? '', !empty($body['predeterminada']) ? 1 : 0, $id]);
@@ -248,10 +321,10 @@ try {
 
     // --- PLANO ---
     if ($path === '/plano') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'elementos_plano', 'id ASC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'elementos_plano', 'id ASC', $empresaId));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO elementos_plano (nombre, tipo, zona, capacidad, forma, x, y, w, h, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['tipo'] ?? 'mesa', $body['zona'] ?? 'Salón', (int)($body['capacidad'] ?? 4), $body['forma'] ?? 'cuadrada', (int)($body['x'] ?? 50), (int)($body['y'] ?? 50), (int)($body['w'] ?? 90), (int)($body['h'] ?? 90), $body['estado'] ?? 'libre']);
+            $stmt = $pdo->prepare("INSERT INTO elementos_plano (empresa_id, nombre, tipo, zona, capacidad, forma, x, y, w, h, estado) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, $body['nombre'], $body['tipo'] ?? 'mesa', $body['zona'] ?? 'Salón', (int)($body['capacidad'] ?? 4), $body['forma'] ?? 'cuadrada', (int)($body['x'] ?? 50), (int)($body['y'] ?? 50), (int)($body['w'] ?? 90), (int)($body['h'] ?? 90), $body['estado'] ?? 'libre']);
             json_res(['id' => (int)$pdo->lastInsertId()], 201);
         }
     }
@@ -278,10 +351,10 @@ try {
 
     // --- FAMILIAS ---
     if ($path === '/familias') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'familias', 'orden ASC, id ASC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'familias', 'orden ASC, id ASC', $empresaId));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO familias (nombre, tipo_general, destino, color, orden) VALUES (?, ?, ?, ?, ?)");
-            $stmt->execute([$body['nombre'], $body['tipo_general'] ?? 'comida', $body['destino'] ?? 'cocina', $body['color'] ?? '#ea580c', (int)($body['orden'] ?? 10)]);
+            $stmt = $pdo->prepare("INSERT INTO familias (empresa_id, nombre, tipo_general, destino, color, orden) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, $body['nombre'], $body['tipo_general'] ?? 'comida', $body['destino'] ?? 'cocina', $body['color'] ?? '#0EA5E9', (int)($body['orden'] ?? 10)]);
             json_res(['id' => (int)$pdo->lastInsertId()], 201);
         }
     }
@@ -317,13 +390,14 @@ try {
     // --- ARTICULOS ---
     if ($path === '/articulos') {
         if ($method === 'GET') {
-            $rows = $pdo->query("SELECT a.*, f.nombre as familia_nombre FROM articulos a LEFT JOIN familias f ON a.familia_id = f.id WHERE a.activo = 1 ORDER BY f.orden ASC, a.nombre ASC")->fetchAll();
-            json_res($rows);
+            $stmt = $pdo->prepare("SELECT a.*, f.nombre as familia_nombre FROM articulos a LEFT JOIN familias f ON a.familia_id = f.id WHERE a.activo = 1 AND a.empresa_id = ? ORDER BY f.orden ASC, a.nombre ASC");
+            $stmt->execute([$empresaId]);
+            json_res($stmt->fetchAll());
         }
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO articulos (codigo, nombre, familia_id, tipo, precio_venta, precio_coste, iva, stock_actual, stock_minimo, unidad, destino, alergenos, disponible_web, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO articulos (empresa_id, codigo, nombre, familia_id, tipo, precio_venta, precio_coste, iva, stock_actual, stock_minimo, unidad, destino, alergenos, disponible_web, descripcion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
-                $body['codigo'] ?? '', $body['nombre'], (int)$body['familia_id'], $body['tipo'] ?? '',
+                $empresaId, $body['codigo'] ?? '', $body['nombre'], (int)$body['familia_id'], $body['tipo'] ?? '',
                 (float)$body['precio_venta'], (float)($body['precio_coste'] ?? 0), (float)($body['iva'] ?? 10),
                 (float)($body['stock_actual'] ?? 0), (float)($body['stock_minimo'] ?? 5), $body['unidad'] ?? 'ud',
                 $body['destino'] ?? 'cocina', $body['alergenos'] ?? '', isset($body['disponible_web']) ? (int)$body['disponible_web'] : 1,
@@ -385,8 +459,8 @@ try {
         if (!verify_captcha($body)) json_res(['error' => 'Captcha incorrecto o caducado'], 400);
         $ident = trim($body['identificador'] ?? '');
         $pin = trim($body['pin'] ?? '');
-        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND (telefono = ? OR movil = ? OR email = ? OR nif = ?)");
-        $stmt->execute([$ident, $ident, $ident, $ident]);
+        $stmt = $pdo->prepare("SELECT * FROM clientes WHERE activo = 1 AND empresa_id = ? AND (telefono = ? OR movil = ? OR email = ? OR nif = ?)");
+        $stmt->execute([$empresaId, $ident, $ident, $ident, $ident]);
         $c = null;
         foreach ($stmt->fetchAll() as $cand) {
             if ((!empty($cand['pin_hash']) && password_verify($pin, $cand['pin_hash'])) || ($cand['pin_web'] !== '***' && $cand['pin_web'] === $pin)) {
@@ -414,8 +488,8 @@ try {
     }
 
     if ($path === '/proveedores') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'proveedores', 'nombre ASC'));
-        if ($method === 'POST') { $id = upsert_entity($pdo, 'proveedores', $body, ['condiciones_pago']); json_res(['id' => $id], 201); }
+        if ($method === 'GET') json_res(crud_list($pdo, 'proveedores', 'nombre ASC', $empresaId));
+        if ($method === 'POST') { $body['empresa_id'] = $empresaId; $id = upsert_entity($pdo, 'proveedores', $body, ['empresa_id', 'condiciones_pago']); json_res(['id' => $id], 201); }
     }
     if (preg_match('#^/proveedores/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
@@ -424,8 +498,8 @@ try {
     }
 
     if ($path === '/acreedores') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'acreedores', 'nombre ASC'));
-        if ($method === 'POST') { $id = upsert_entity($pdo, 'acreedores', $body, ['categoria']); json_res(['id' => $id], 201); }
+        if ($method === 'GET') json_res(crud_list($pdo, 'acreedores', 'nombre ASC', $empresaId));
+        if ($method === 'POST') { $body['empresa_id'] = $empresaId; $id = upsert_entity($pdo, 'acreedores', $body, ['empresa_id', 'categoria']); json_res(['id' => $id], 201); }
     }
     if (preg_match('#^/acreedores/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
@@ -458,17 +532,26 @@ try {
     if ($path === '/empleados') {
         if ($method === 'GET') {
             $rows = crud_list($pdo, 'empleados', 'nombre ASC');
-            if ($callerRole !== 'superusuario') {
-                $rows = array_values(array_filter($rows, fn($r) => ($r['rol'] ?? '') !== 'superusuario'));
+            $rows = array_values(array_filter($rows, function ($r) use ($empresaId, $callerRole) {
+                $rol = $r['rol'] ?? '';
+                if (in_array($rol, ['superusuario', 'web_admin', 'web_usuario'], true)) return false;
+                $ids = json_decode($r['empresas_ids'] ?? '[]', true);
+                if (is_array($ids) && count($ids) > 0) return in_array($empresaId, array_map('intval', $ids), true);
+                return (int)($r['empresa_id'] ?? 1) === $empresaId;
+            }));
+            foreach ($rows as &$r) {
+                $r['pin'] = '••••'; unset($r['pin_hash']);
+                $r['empresas_ids'] = json_decode($r['empresas_ids'] ?? '[]', true) ?: [(int)($r['empresa_id'] ?? 1)];
             }
-            foreach ($rows as &$r) { $r['pin'] = '••••'; unset($r['pin_hash']); }
             json_res($rows);
         }
         if ($method === 'POST') {
             $rawPin = trim((string)($body['pin'] ?? '0000')) ?: '0000';
             $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
             $body['pin'] = '***';
-            $id = upsert_entity($pdo, 'empleados', $body, ['rol', 'perfil_id', 'pin', 'pin_hash']);
+            $body['empresa_id'] = $empresaId;
+            $body['empresas_ids'] = json_encode($body['empresas_ids'] ?? [$empresaId]);
+            $id = upsert_entity($pdo, 'empleados', $body, ['empresa_id', 'empresas_ids', 'saas_cliente_id', 'rol', 'perfil_id', 'pin', 'pin_hash']);
             json_res(['id' => $id], 201);
         }
     }
@@ -524,7 +607,11 @@ try {
         $id = (int)$m[1];
         if ($method === 'PUT') {
             $rawPin = trim((string)($body['pin'] ?? ''));
-            $extra = ['rol', 'perfil_id'];
+            $extra = ['rol', 'perfil_id', 'saas_cliente_id'];
+            if (isset($body['empresas_ids'])) {
+                $body['empresas_ids'] = json_encode($body['empresas_ids']);
+                $extra[] = 'empresas_ids';
+            }
             if ($rawPin !== '' && $rawPin !== '***' && $rawPin !== '••••') {
                 $body['pin_hash'] = password_hash($rawPin, PASSWORD_BCRYPT);
                 $body['pin'] = '***';
@@ -540,7 +627,7 @@ try {
     if ($path === '/comandas') {
         if ($method === 'GET') {
             $todas = isset($_GET['todas']);
-            $where = $todas ? "activo = 1" : "activo = 1 AND estado NOT IN ('cobrada','anulada')";
+            $where = $todas ? "activo = 1 AND empresa_id = {$empresaId}" : "activo = 1 AND empresa_id = {$empresaId} AND estado NOT IN ('cobrada','anulada')";
             $comandas = $pdo->query("SELECT * FROM comandas WHERE {$where} ORDER BY id DESC")->fetchAll();
             $stmtL = $pdo->prepare("SELECT * FROM comanda_lineas WHERE comanda_id = ? AND activo = 1 AND estado != 'anulado' ORDER BY id ASC");
             foreach ($comandas as &$c) {
@@ -554,9 +641,9 @@ try {
             $now = date('Y-m-d H:i:s');
             $cnt = (int)$pdo->query("SELECT COUNT(*) FROM comandas")->fetchColumn() + 1;
             $codigo = 'CMD-' . str_pad((string)$cnt, 4, '0', STR_PAD_LEFT);
-            $stmt = $pdo->prepare("INSERT INTO comandas (codigo, elemento_plano_id, mesa_nombre, origen, cliente_id, cliente_nombre, empleado_id, empleado_nombre, comensales, estado, notas, fecha_creacion, fecha_actualizacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'abierta', ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO comandas (empresa_id, codigo, elemento_plano_id, mesa_nombre, origen, cliente_id, cliente_nombre, empleado_id, empleado_nombre, comensales, estado, notas, fecha_creacion, fecha_actualizacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'abierta', ?, ?, ?)");
             $stmt->execute([
-                $codigo, $body['elemento_plano_id'] ?? null, $body['mesa_nombre'] ?? 'Barra / Directa',
+                $empresaId, $codigo, $body['elemento_plano_id'] ?? null, $body['mesa_nombre'] ?? 'Barra / Directa',
                 $body['origen'] ?? 'camarero', $body['cliente_id'] ?? null, $body['cliente_nombre'] ?? '',
                 $body['empleado_id'] ?? null, $body['empleado_nombre'] ?? '', (int)($body['comensales'] ?? 1),
                 $body['notas'] ?? '', $now, $now
@@ -639,7 +726,7 @@ try {
     // --- VENTAS (TICKETS Y FACTURAS) ---
     if ($path === '/ventas') {
         if ($method === 'GET') {
-            $docs = $pdo->query("SELECT * FROM documentos_venta WHERE activo = 1 ORDER BY id DESC LIMIT 200")->fetchAll();
+            $docs = $pdo->query("SELECT * FROM documentos_venta WHERE activo = 1 AND empresa_id = {$empresaId} ORDER BY id DESC LIMIT 200")->fetchAll();
             $stmtL = $pdo->prepare("SELECT * FROM documentos_venta_lineas WHERE documento_id = ? AND activo = 1");
             foreach ($docs as &$d) {
                 $stmtL->execute([$d['id']]);
@@ -685,9 +772,9 @@ try {
                 }
             }
 
-            $stmt = $pdo->prepare("INSERT INTO documentos_venta (serie_id, numero_completo, tipo, comanda_id, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, pagos_detalle, transaccion_pasarela, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO documentos_venta (empresa_id, serie_id, numero_completo, tipo, comanda_id, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, pagos_detalle, transaccion_pasarela, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
             $stmt->execute([
-                $serieId, $numCompleto, $body['tipo'] ?? 'TICKET', $body['comanda_id'] ?? null,
+                $empresaId, $serieId, $numCompleto, $body['tipo'] ?? 'TICKET', $body['comanda_id'] ?? null,
                 $body['cliente_id'] ?? null, $body['cliente_nombre'] ?? 'Cliente Contado', $body['cliente_nif'] ?? '',
                 $body['empleado_id'] ?? null, $body['empleado_nombre'] ?? '', $body['metodo_pago'] ?? 'efectivo',
                 $body['pagos_detalle'] ?? '', $body['transaccion_pasarela'] ?? '',
@@ -749,9 +836,9 @@ try {
             $vfHash = strtoupper(hash('sha256', "{$cifEmisor}|{$numCompleto}|{$now}|{$parte['tipo']}|{$totalRound}|{$prevHash}"));
             $vfQr = "https://prewww2.aeat.es/wlpl/TIKE-CONT/ValidarQR?nif=" . urlencode($cifEmisor) . "&numserie=" . urlencode($numCompleto) . "&fecha=" . urlencode(substr($now, 0, 10)) . "&importe=" . number_format($totalRound, 2, '.', '');
 
-            $stmt = $pdo->prepare("INSERT INTO documentos_venta (serie_id, numero_completo, tipo, comanda_id, comanda_codigo, es_resumen_servicio, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pendiente', ?, ?, ?)");
+            $stmt = $pdo->prepare("INSERT INTO documentos_venta (empresa_id, serie_id, numero_completo, tipo, comanda_id, comanda_codigo, es_resumen_servicio, cliente_id, cliente_nombre, cliente_nif, empleado_id, empleado_nombre, metodo_pago, base_imponible, total_iva, total, efectivo_entregado, cambio, fecha, camarero_inicial, fecha_inicio_comanda, fecha_fin_comanda, verifactu_estado, verifactu_hash, verifactu_hash_anterior, verifactu_qr_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pendiente', ?, ?, ?)");
             $stmt->execute([
-                $serieId, $numCompleto, $parte['tipo'] ?? 'FACTURA_VENTA', $comandaId ?: null, $cmdCodigo, !empty($parte['es_resumen_servicio']) ? 1 : 0,
+                $empresaId, $serieId, $numCompleto, $parte['tipo'] ?? 'FACTURA_VENTA', $comandaId ?: null, $cmdCodigo, !empty($parte['es_resumen_servicio']) ? 1 : 0,
                 $parte['cliente_id'] ?? null, $parte['cliente_nombre'] ?? 'Cliente Contado', $parte['cliente_nif'] ?? '',
                 $body['empleado_id'] ?? null, $body['empleado_nombre'] ?? '', $parte['metodo_pago'] ?? 'efectivo',
                 round($base, 2), round($totalIva, 2), $totalRound, $totalRound, $now,
@@ -792,7 +879,7 @@ try {
     // --- ALBARANES Y FACTURAS DE COMPRA / ACREEDORES ---
     if ($path === '/albaranes') {
         if ($method === 'GET') {
-            $albs = crud_list($pdo, 'albaranes_compra', 'id DESC');
+            $albs = crud_list($pdo, 'albaranes_compra', 'id DESC', $empresaId);
             $stmtL = $pdo->prepare("SELECT * FROM albaran_lineas WHERE albaran_id = ? AND activo = 1");
             foreach ($albs as &$a) {
                 $stmtL->execute([$a['id']]);
@@ -810,8 +897,8 @@ try {
                 $ivaTot += $b * ((float)($l['iva'] ?? 10) / 100);
             }
             $total = $base + $ivaTot;
-            $stmt = $pdo->prepare("INSERT INTO albaranes_compra (serie_id, numero_completo, proveedor_id, proveedor_nombre, fecha, estado, base_imponible, total_iva, total, notas) VALUES (?, ?, ?, ?, ?, 'pendiente_facturar', ?, ?, ?, ?)");
-            $stmt->execute([(int)$body['serie_id'], $num, (int)$body['proveedor_id'], $body['proveedor_nombre'], $body['fecha'] ?? date('Y-m-d'), round($base, 2), round($ivaTot, 2), round($total, 2), $body['notas'] ?? '']);
+            $stmt = $pdo->prepare("INSERT INTO albaranes_compra (empresa_id, serie_id, numero_completo, proveedor_id, proveedor_nombre, fecha, estado, base_imponible, total_iva, total, notas) VALUES (?, ?, ?, ?, ?, ?, 'pendiente_facturar', ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, (int)$body['serie_id'], $num, (int)$body['proveedor_id'], $body['proveedor_nombre'], $body['fecha'] ?? date('Y-m-d'), round($base, 2), round($ivaTot, 2), round($total, 2), $body['notas'] ?? '']);
             $albId = (int)$pdo->lastInsertId();
 
             $stmtL = $pdo->prepare("INSERT INTO albaran_lineas (albaran_id, articulo_id, articulo_nombre, cantidad, precio_coste, iva, subtotal) VALUES (?, ?, ?, ?, ?, ?, ?)");
@@ -827,7 +914,7 @@ try {
     }
 
     if ($path === '/facturas-compra') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'facturas_compra', 'id DESC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'facturas_compra', 'id DESC', $empresaId));
         if ($method === 'POST') {
             $pdo->beginTransaction();
             $num = next_serie_number($pdo, (int)$body['serie_id']);
@@ -842,8 +929,8 @@ try {
                 $base = (float)$sums['b']; $iva = (float)$sums['i']; $total = (float)$sums['t'];
             }
 
-            $stmt = $pdo->prepare("INSERT INTO facturas_compra (serie_id, numero_completo, proveedor_id, proveedor_nombre, numero_factura_proveedor, fecha, fecha_vencimiento, estado_pago, base_imponible, total_iva, total, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([(int)$body['serie_id'], $num, (int)$body['proveedor_id'], $body['proveedor_nombre'], $body['numero_factura_proveedor'] ?? '', $body['fecha'] ?? date('Y-m-d'), $body['fecha_vencimiento'] ?? '', $body['estado_pago'] ?? 'pendiente', round($base, 2), round($iva, 2), round($total, 2), $body['notas'] ?? '']);
+            $stmt = $pdo->prepare("INSERT INTO facturas_compra (empresa_id, serie_id, numero_completo, proveedor_id, proveedor_nombre, numero_factura_proveedor, fecha, fecha_vencimiento, estado_pago, base_imponible, total_iva, total, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, (int)$body['serie_id'], $num, (int)$body['proveedor_id'], $body['proveedor_nombre'], $body['numero_factura_proveedor'] ?? '', $body['fecha'] ?? date('Y-m-d'), $body['fecha_vencimiento'] ?? '', $body['estado_pago'] ?? 'pendiente', round($base, 2), round($iva, 2), round($total, 2), $body['notas'] ?? '']);
             $fcId = (int)$pdo->lastInsertId();
 
             if (!empty($albaranesIds)) {
@@ -860,15 +947,15 @@ try {
     }
 
     if ($path === '/facturas-acreedores') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'facturas_acreedores', 'id DESC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'facturas_acreedores', 'id DESC', $empresaId));
         if ($method === 'POST') {
             $num = next_serie_number($pdo, (int)$body['serie_id']);
             $base = (float)$body['base_imponible'];
             $ivaPct = (float)($body['iva_pct'] ?? 21);
             $iva = round($base * $ivaPct / 100, 2);
             $total = round($base + $iva, 2);
-            $stmt = $pdo->prepare("INSERT INTO facturas_acreedores (serie_id, numero_completo, acreedor_id, acreedor_nombre, concepto, numero_factura_acreedor, fecha, fecha_vencimiento, estado_pago, base_imponible, iva_pct, total_iva, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-            $stmt->execute([(int)$body['serie_id'], $num, (int)$body['acreedor_id'], $body['acreedor_nombre'], $body['concepto'], $body['numero_factura_acreedor'] ?? '', $body['fecha'] ?? date('Y-m-d'), $body['fecha_vencimiento'] ?? '', $body['estado_pago'] ?? 'pendiente', $base, $ivaPct, $iva, $total]);
+            $stmt = $pdo->prepare("INSERT INTO facturas_acreedores (empresa_id, serie_id, numero_completo, acreedor_id, acreedor_nombre, concepto, numero_factura_acreedor, fecha, fecha_vencimiento, estado_pago, base_imponible, iva_pct, total_iva, total) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$empresaId, (int)$body['serie_id'], $num, (int)$body['acreedor_id'], $body['acreedor_nombre'], $body['concepto'], $body['numero_factura_acreedor'] ?? '', $body['fecha'] ?? date('Y-m-d'), $body['fecha_vencimiento'] ?? '', $body['estado_pago'] ?? 'pendiente', $base, $ivaPct, $iva, $total]);
             json_res(['id' => (int)$pdo->lastInsertId(), 'numero_completo' => $num], 201);
         }
     }
@@ -879,10 +966,10 @@ try {
 
     // --- SUGERENCIAS DE COMPRA ---
     if ($path === '/sugerencias-compra') {
-        if ($method === 'GET') json_res(crud_list($pdo, 'sugerencias_compra', 'id DESC'));
+        if ($method === 'GET') json_res(crud_list($pdo, 'sugerencias_compra', 'id DESC', $empresaId));
         if ($method === 'POST') {
-            $stmt = $pdo->prepare("INSERT INTO sugerencias_compra (origen, articulo_id, articulo_nombre, cantidad_sugerida, prioridad, motivo, empleado_nombre, estado, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, 'pendiente', ?)");
-            $stmt->execute([$body['origen'] ?? 'cocina', $body['articulo_id'] ?? null, $body['articulo_nombre'], (float)($body['cantidad_sugerida'] ?? 1), $body['prioridad'] ?? 'media', $body['motivo'] ?? '', $body['empleado_nombre'] ?? '', date('Y-m-d H:i')]);
+            $stmt = $pdo->prepare("INSERT INTO sugerencias_compra (empresa_id, origen, articulo_id, articulo_nombre, cantidad_sugerida, prioridad, motivo, empleado_nombre, estado, fecha) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pendiente', ?)");
+            $stmt->execute([$empresaId, $body['origen'] ?? 'cocina', $body['articulo_id'] ?? null, $body['articulo_nombre'], (float)($body['cantidad_sugerida'] ?? 1), $body['prioridad'] ?? 'media', $body['motivo'] ?? '', $body['empleado_nombre'] ?? '', date('Y-m-d H:i')]);
             json_res(['id' => (int)$pdo->lastInsertId()], 201);
         }
     }
@@ -945,7 +1032,9 @@ try {
         if ($actuales >= $limit && $callerRole !== 'superusuario') {
             json_res(['error' => "Límite alcanzado: máximo {$limit} restaurantes permitidos para este cliente SaaS."], 403);
         }
-        $empId = upsert_entity($pdo, 'empresas', $body, ['cif']);
+        $body['saas_cliente_id'] = $cliId;
+        $empId = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id']);
+        init_empresa_defaults($pdo, $empId, $body['nombre'], $body['nombre_fiscal'] ?? $body['nombre'], $body['nif'] ?? $body['cif'] ?? '');
         $dias = (int)($body['dias_prueba'] ?? 15);
         $hoy = date('Y-m-d');
         $finDemo = date('Y-m-d', strtotime("+{$dias} days"));

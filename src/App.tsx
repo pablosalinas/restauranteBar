@@ -14,6 +14,7 @@ import { FacturacionPage } from './pages/FacturacionPage';
 import { CatalogoPage } from './pages/CatalogoPage';
 import { DirectorioPage } from './pages/DirectorioPage';
 import { SaasGestionPage } from './pages/SaasGestionPage';
+import { AdminWebPage } from './pages/AdminWebPage';
 import { tieneAcceso } from './utils/permisos';
 
 const RequirePerm: React.FC<{ permKey: string; children: React.ReactNode }> = ({ permKey, children }) => {
@@ -31,7 +32,9 @@ const RequirePerm: React.FC<{ permKey: string; children: React.ReactNode }> = ({
 
 const AppRoutes: React.FC = () => {
   const { empleado } = useApp();
-  const [modoClientePublico, setModoClientePublico] = useState(false);
+  const [modoClientePublico, setModoClientePublico] = useState(() =>
+    window.location.hash.includes('carta-web')
+  );
 
   if (!empleado) {
     if (modoClientePublico) {
@@ -69,6 +72,7 @@ const AppRoutes: React.FC = () => {
           <Route path="catalogo" element={<RequirePerm permKey="catalogo"><CatalogoPage /></RequirePerm>} />
           <Route path="directorio" element={<RequirePerm permKey="directorio"><DirectorioPage /></RequirePerm>} />
           <Route path="saas" element={<SaasGestionPage />} />
+          <Route path="admin-web" element={<AdminWebPage />} />
         </Route>
       </Routes>
     </HashRouter>

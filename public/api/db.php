@@ -433,7 +433,16 @@ function init_schema(PDO $pdo): void {
     foreach (['empresas', 'clientes', 'proveedores', 'acreedores', 'empleados'] as $tbl) {
         ensure_columns($pdo, $tbl, $fiscalCols);
     }
+    ensure_columns($pdo, 'empresas', ['saas_cliente_id' => 'INTEGER']);
+    foreach ([
+        'elementos_plano', 'familias', 'articulos', 'proveedores', 'acreedores',
+        'perfiles', 'series_documentos', 'comandas', 'documentos_venta',
+        'albaranes_compra', 'facturas_compra', 'facturas_acreedores', 'sugerencias_compra'
+    ] as $tblEmp) {
+        ensure_columns($pdo, $tblEmp, ['empresa_id' => 'INTEGER NOT NULL DEFAULT 1']);
+    }
     ensure_columns($pdo, 'empleados', [
+        'empresa_id' => 'INTEGER NOT NULL DEFAULT 1',
         'perfil_id' => 'INTEGER',
         'pin_hash' => "TEXT NOT NULL DEFAULT ''",
         'empresas_ids' => "TEXT NOT NULL DEFAULT '[]'",

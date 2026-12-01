@@ -5,7 +5,14 @@ import { Articulo, Cliente, ElementoPlano, Familia } from '../types';
 import { useApp } from '../context/AppContext';
 
 export const CartaWebPage: React.FC = () => {
-  const { showToast, refreshGlobal } = useApp();
+  const { empresaId, showToast, refreshGlobal } = useApp();
+  const estIdFromHash = (() => {
+    const q = window.location.hash.split('?')[1] || '';
+    const sp = new URLSearchParams(q);
+    return Number(sp.get('establecimiento') || 0);
+  })();
+  const establecimientoId = estIdFromHash || empresaId || 1;
+  const [estInfo, setEstInfo] = useState<{ id: number; nombre: string; eslogan: string; logo_url: string; direccion: string } | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [modoAcceso, setModoAcceso] = useState<'login' | 'registro' | 'temporal'>('login');
   const [loginForm, setLoginForm] = useState({ identificador: '', pin: '' });
@@ -32,17 +39,20 @@ export const CartaWebPage: React.FC = () => {
   const [drawerMobile, setDrawerMobile] = useState(false);
 
   useEffect(() => {
+    localStorage.setItem('rb_empresa_id', String(establecimientoId));
     cargarCaptcha();
     Promise.all([
+      api.get<any>(`/establecimiento-publico?id=${establecimientoId}`),
       api.get<Familia[]>('/familias'),
       api.get<Articulo[]>('/articulos'),
       api.get<ElementoPlano[]>('/plano'),
-    ]).then(([f, a, p]) => {
+    ]).then(([info, f, a, p]) => {
+      setEstInfo(info);
       setFamilias(f);
       setArticulos(a.filter((x) => x.disponible_web === 1));
       setMesas(p.filter((x) => x.tipo === 'mesa' || x.tipo === 'barra'));
     });
-  }, []);
+  }, [establecimientoId]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,9 +156,15 @@ export const CartaWebPage: React.FC = () => {
       <div className="p-4 md:p-10 max-w-md mx-auto">
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-5 shadow-2xl">
           <div className="text-center space-y-1.5">
-            <Globe className="w-10 h-10 text-orange-500 mx-auto" />
-            <h2 className="text-xl font-bold text-white">Carta Digital y Comandas Web</h2>
-            <p className="text-xs text-slate-400">Identifícate para realizar tu comanda desde tu mesa o para recoger</p>
+            <img
+              src={estInfo?.logo_url || './logo-moratalla-restaurante.jpg'}
+              alt={estInfo?.nombre || 'Establecimiento'}
+              className="w-20 h-20 rounded-2xl mx-auto object-cover border border-orange-500/40"
+            />
+            <h2 className="text-xl font-bold text-white">{estInfo?.nombre || 'Carta Digital'}</h2>
+            {estInfo?.eslogan && <p className="text-xs text-orange-400 italic">"{estInfo.eslogan}"</p>}
+            {estInfo?.direccion && <p className="text-[11px] text-slate-400">{estInfo.direccion}</p>}
+            <p className="text-xs text-slate-400 pt-1">Identifícate como cliente de este establecimiento para pedir tu comanda</p>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
@@ -284,7 +300,7 @@ export const CartaWebPage: React.FC = () => {
     <div className="p-3 md:p-6 max-w-6xl mx-auto space-y-4 pb-28 lg:pb-6">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-bold text-white text-base sm:text-lg">Hola, {cliente.nombre}</h2>
+          <h2 className="font-bold text-white text-base sm:text-lg">{estInfo?.nombre || 'Carta Digital'} — Hola, {cliente.nombre}</h2>
           <p className="text-xs text-slate-400">Puntos acumulados: <b className="text-orange-400">{cliente.puntos}</b></p>
         </div>
         <div className="flex items-center gap-2 w-full sm:w-auto">

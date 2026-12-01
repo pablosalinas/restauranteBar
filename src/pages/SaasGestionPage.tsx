@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Building2, CheckCircle2, CreditCard, Plus, Receipt, RefreshCw, ShieldAlert, Trash2, Users } from 'lucide-react';
 import { api } from '../services/api';
 import { Configuracion, Empresa, PerfilUsuario, SaasCliente, SaasLogFacturacion, SaasSuscripcion, SaasTarifa } from '../types';
@@ -6,7 +7,8 @@ import { useApp } from '../context/AppContext';
 import { esGestorSaas } from '../utils/permisos';
 
 export const SaasGestionPage: React.FC = () => {
-  const { empleado, config, refreshGlobal, showToast } = useApp();
+  const navigate = useNavigate();
+  const { empleado, setEmpresaId, config, refreshGlobal, showToast } = useApp();
   const esSuper = empleado?.rol === 'superusuario';
   const [maxGlobal, setMaxGlobal] = useState<number>(3);
   const [tab, setTab] = useState<'suscripciones' | 'clientes' | 'tarifas' | 'logs'>('suscripciones');
@@ -212,7 +214,18 @@ export const SaasGestionPage: React.FC = () => {
                     </div>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={async () => {
+                      setEmpresaId(s.empresa_id);
+                      await refreshGlobal();
+                      showToast(`Gestionando ${s.empresa_nombre}`);
+                      navigate('/');
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-bold"
+                  >
+                    Gestionar
+                  </button>
                   <button
                     onClick={async () => {
                       const nuevoModo = s.modo === 'demo' ? 'operativo' : 'demo';

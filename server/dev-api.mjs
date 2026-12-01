@@ -313,6 +313,37 @@ const server = http.createServer(async (req, res) => {
     if (route === '/health') return send({ ok: true, engine: 'node-dev', time: new Date().toISOString() });
     if (route === '/auth/captcha' && method === 'GET') return send(makeCaptcha());
     if (route === '/saas/estado-empresa' && method === 'GET') return send(getSaasEstado());
+    if (route === '/establecimiento-publico' && method === 'GET') {
+      const estId = Number(url.searchParams.get('id') || empresaId);
+      const emp = db.empresas.find((e) => e.id === estId && e.activo === 1);
+      const cfg = { ...db.configuracion, ...(db.configuracion_por_empresa[String(estId)] || {}) };
+      const mesas = db.elementos_plano.filter((m) => m.activo === 1 && (!m.empresa_id || m.empresa_id === estId) && ['mesa', 'barra'].includes(m.tipo));
+      return send({ id: estId, nombre: cfg.nombre_local || emp?.nombre || 'Restaurante', eslogan: cfg.eslogan || '', logo_url: cfg.logo_url || '', direccion: cfg.direccion || '', mesas });
+    }
+    if (route === '/admin-web/usuarios') {
+      if (method === 'GET') {
+        let rows = db.empleados.filter((e) => e.activo === 1 && ['superusuario', 'web_admin', 'web_usuario'].includes(e.rol));
+        if (callerRole !== 'superusuario') rows = rows.filter((e) => e.rol !== 'superusuario');
+        return send(rows.map(({ pin_hash, ...rest }) => ({ ...rest, pin: '••••' })));
+      }
+      if (method === 'POST') {
+        const item = { id: nextId(db.empleados), ...body, empresa_id: 0, pin_hash: hashSecret(body.pin || '0000'), pin: '***', activo: 1 };
+        db.empleados.push(item); saveDB(db); return send({ id: item.id }, 201);
+      }
+    }
+    const mAw = route.match(/^\/admin-web\/usuarios\/(\d+)$/);
+    if (mAw) {
+      const idx = db.empleados.findIndex((x) => x.id === Number(mAw[1]));
+      if (idx !== -1) {
+        if (method === 'PUT') {
+          const upd = { ...db.empleados[idx], ...body };
+          if (body.pin && body.pin !== '***' && body.pin !== '••••') upd.pin_hash = hashSecret(body.pin);
+          else upd.pin_hash = db.empleados[idx].pin_hash;
+          upd.pin = '***'; db.empleados[idx] = upd; saveDB(db); return send({ ok: true });
+        }
+        if (method === 'POST' && body._action === 'delete') { db.empleados[idx].activo = 0; saveDB(db); return send({ ok: true }); }
+      }
+    }
 
     if (['POST', 'PUT'].includes(method) && !['/empleados/login', '/clientes/login'].includes(route) && !route.startsWith('/saas') && callerRole !== 'superusuario') {
       if (getSaasEstado().demo_expirada) return send({ error: 'Periodo de prueba (DEMO) finalizado. Modo SOLO CONSULTA VISUAL.' }, 403);

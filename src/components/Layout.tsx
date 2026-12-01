@@ -7,7 +7,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { api } from '../services/api';
 import { Empleado } from '../types';
-import { esGestorSaas, tieneAcceso } from '../utils/permisos';
+import { esAdminWeb, esGestorSaas, tieneAcceso } from '../utils/permisos';
 
 const NAV_ITEMS = [
   { key: 'resumen', to: '/', label: 'Resumen', icon: LayoutDashboard },
@@ -92,6 +92,21 @@ export const Layout: React.FC = () => {
               )}
             </NavLink>
           ))}
+          {esAdminWeb(empleado) && (
+            <NavLink
+              to="/admin-web"
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors border ${
+                  isActive
+                    ? 'bg-purple-600 border-purple-400 text-white'
+                    : 'bg-purple-950/40 border-purple-500/40 text-purple-200 hover:bg-purple-900/50'
+                }`
+              }
+            >
+              <UserCheck className="w-4 h-4 shrink-0" />
+              <span className="truncate">Administración Web</span>
+            </NavLink>
+          )}
           {esGestorSaas(empleado) && (
             <NavLink
               to="/saas"
@@ -187,7 +202,22 @@ export const Layout: React.FC = () => {
                 <span className="truncate">{item.label}</span>
               </NavLink>
             ))}
-            {esGestorSaas(empleado) && (
+            {esAdminWeb(empleado) && (
+            <NavLink
+              to="/admin-web"
+              className={({ isActive }) =>
+                `flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors border ${
+                  isActive
+                    ? 'bg-purple-600 border-purple-400 text-white'
+                    : 'bg-purple-950/40 border-purple-500/40 text-purple-200 hover:bg-purple-900/50'
+                }`
+              }
+            >
+              <UserCheck className="w-4 h-4 shrink-0" />
+              <span className="truncate">Administración Web</span>
+            </NavLink>
+          )}
+          {esGestorSaas(empleado) && (
               <NavLink
                 to="/saas"
                 onClick={() => setMobileMenu(false)}
@@ -216,6 +246,12 @@ export const Layout: React.FC = () => {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 pb-20 md:pb-6 overflow-x-hidden">
+        {empleado?.rol === 'superusuario' && (
+          <div className="bg-purple-950/95 border-b border-purple-500/60 px-4 py-2 text-center text-xs font-bold text-purple-100 flex flex-wrap items-center justify-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-purple-600 text-white uppercase text-[10px]">Modo Superusuario</span>
+            <span>Acceso total activo — Establecimiento actual: <b className="text-white">{config?.nombre_local || 'Principal'}</b></span>
+          </div>
+        )}
         {soloConsulta && (
           <div className="bg-red-950/90 border-b border-red-500/50 px-4 py-2.5 text-center text-xs font-bold text-red-200">
             PERIODO DE PRUEBA (DEMO) FINALIZADO ({saasEstado?.fecha_fin_demo}) — Modo SOLO CONSULTA VISUAL. No se permite guardar, modificar, borrar ni imprimir.
