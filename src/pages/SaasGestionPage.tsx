@@ -26,8 +26,9 @@ export const SaasGestionPage: React.FC = () => {
     poblacion: '', provincia: '', pais: 'España', telefono: '', movil: '', email: '',
     web: '', apartado_correos: '', limite_empresas: 3, notas: '',
   };
+  const EMPTY_TARIFA = { id: undefined as number | undefined, nombre: '', descripcion: '', precio_mensual: 49, dias_demo_defecto: 15, perfil_id: 1 };
   const [cliModal, setCliModal] = useState<any>(null);
-  const [tarForm, setTarForm] = useState({ nombre: '', descripcion: '', precio_mensual: 49, dias_demo_defecto: 15, perfil_id: 1 });
+  const [tarForm, setTarForm] = useState<{ id?: number; nombre: string; descripcion: string; precio_mensual: number; dias_demo_defecto: number; perfil_id: number }>(EMPTY_TARIFA);
   const [subForm, setSubForm] = useState({ saas_cliente_id: 0, empresa_id: 0, tarifa_id: 0, modo: 'demo', precio_mensual: 0, periodicidad: 'mensual', dias_prueba: 15 });
   const [nuevoConcepto, setNuevoConcepto] = useState<Record<number, { concepto: string; cantidad: number; precio_unitario: number }>>({});
 
@@ -442,24 +443,46 @@ export const SaasGestionPage: React.FC = () => {
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await api.post('/saas/tarifas', tarForm);
-              setTarForm({ nombre: '', descripcion: '', precio_mensual: 49, dias_demo_defecto: 15, perfil_id: 1 });
-              await cargar();
-              showToast('Tarifa creada');
+              try {
+                if (tarForm.id) {
+                  await api.put(`/saas/tarifas/${tarForm.id}`, tarForm);
+                  showToast('Plan de tarifa actualizado');
+                } else {
+                  await api.post('/saas/tarifas', tarForm);
+                  showToast('Tarifa creada');
+                }
+                setTarForm({ ...EMPTY_TARIFA, perfil_id: perfiles[0]?.id || 1 });
+                await cargar();
+              } catch (err: any) {
+                showToast(err.message, 'err');
+              }
             }}
             className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 h-fit text-xs"
           >
-            <h3 className="font-bold text-white text-sm">Nueva Tarifa por Perfil</h3>
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-white text-sm">
+                {tarForm.id ? `Editar Tarifa: ${tarForm.nombre}` : 'Nueva Tarifa por Perfil'}
+              </h3>
+              {tarForm.id && (
+                <button
+                  type="button"
+                  onClick={() => setTarForm({ ...EMPTY_TARIFA, perfil_id: perfiles[0]?.id || 1 })}
+                  className="text-slate-400 hover:text-white flex items-center gap-1"
+                >
+                  <X className="w-3.5 h-3.5" /> Cancelar
+                </button>
+              )}
+            </div>
             <input required placeholder="Nombre Tarifa" value={tarForm.nombre} onChange={(e) => setTarForm({ ...tarForm, nombre: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             <input placeholder="Descripción" value={tarForm.descripcion} onChange={(e) => setTarForm({ ...tarForm, descripcion: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="text-slate-400">Precio Mensual €</label>
-                <input type="number" step="0.01" value={tarForm.precio_mensual} onChange={(e) => setTarForm({ ...tarForm, precio_mensual: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                <input type="number" step="0.01" min={0} value={tarForm.precio_mensual} onChange={(e) => setTarForm({ ...tarForm, precio_mensual: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
               </div>
               <div>
                 <label className="text-slate-400">Días Demo Defecto</label>
-                <input type="number" value={tarForm.dias_demo_defecto} onChange={(e) => setTarForm({ ...tarForm, dias_demo_defecto: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+                <input type="number" min={0} value={tarForm.dias_demo_defecto} onChange={(e) => setTarForm({ ...tarForm, dias_demo_defecto: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
               </div>
             </div>
             <div>
@@ -468,23 +491,62 @@ export const SaasGestionPage: React.FC = () => {
                 {perfiles.map((p) => <option key={p.id} value={p.id}>{p.nombre}</option>)}
               </select>
             </div>
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 text-white font-bold">Guardar Tarifa</button>
+            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold">
+              {tarForm.id ? 'Guardar Cambios de Tarifa' : 'Guardar Tarifa'}
+            </button>
           </form>
 
           <div className="lg:col-span-8 grid sm:grid-cols-2 gap-3 h-fit">
-            {tarifas.map((t) => (
-              <div key={t.id} className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex justify-between items-start text-xs">
-                <div>
-                  <div className="font-bold text-white text-sm">{t.nombre}</div>
-                  <div className="text-slate-400 mt-0.5">{t.descripcion}</div>
-                  <div className="text-orange-400 font-black text-base mt-2">{t.precio_mensual.toFixed(2)} € / mes</div>
-                  <div className="text-[11px] text-slate-400">Demo predeterminada: {t.dias_demo_defecto} días</div>
+            {tarifas.map((t) => {
+              const perfilNombre = perfiles.find((p) => p.id === t.perfil_id)?.nombre;
+              return (
+                <div
+                  key={t.id}
+                  className={`bg-slate-900 border rounded-2xl p-4 flex justify-between items-start gap-3 text-xs ${
+                    tarForm.id === t.id ? 'border-orange-500 ring-1 ring-orange-500/30' : 'border-slate-800'
+                  }`}
+                >
+                  <div>
+                    <div className="font-bold text-white text-sm">{t.nombre}</div>
+                    {t.descripcion && <div className="text-slate-400 mt-0.5">{t.descripcion}</div>}
+                    <div className="text-orange-400 font-black text-base mt-2">{Number(t.precio_mensual || 0).toFixed(2)} € / mes</div>
+                    <div className="text-[11px] text-slate-400">Demo predeterminada: {t.dias_demo_defecto} días</div>
+                    {perfilNombre && <div className="text-[11px] text-slate-500 mt-0.5">Perfil: {perfilNombre}</div>}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setTarForm({
+                        id: t.id,
+                        nombre: t.nombre,
+                        descripcion: t.descripcion || '',
+                        precio_mensual: Number(t.precio_mensual || 0),
+                        dias_demo_defecto: Number(t.dias_demo_defecto || 15),
+                        perfil_id: Number(t.perfil_id || perfiles[0]?.id || 1),
+                      })}
+                      className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-white"
+                      title="Editar plan de tarifa"
+                    >
+                      <Edit2 className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!window.confirm(`¿Desactivar la tarifa "${t.nombre}" (borrado lógico)?`)) return;
+                        await api.softDelete(`/saas/tarifas/${t.id}`);
+                        if (tarForm.id === t.id) setTarForm({ ...EMPTY_TARIFA, perfil_id: perfiles[0]?.id || 1 });
+                        cargar();
+                        showToast('Tarifa desactivada');
+                      }}
+                      className="p-2 rounded-lg bg-red-950 hover:bg-red-900 text-red-400"
+                      title="Desactivar tarifa (borrado lógico)"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-                <button onClick={async () => { await api.softDelete(`/saas/tarifas/${t.id}`); cargar(); showToast('Tarifa desactivada'); }} className="p-2 rounded-lg bg-red-950 text-red-400">
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
