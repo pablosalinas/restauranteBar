@@ -30,11 +30,20 @@ const RequirePerm: React.FC<{ permKey: string; children: React.ReactNode }> = ({
   return <>{children}</>;
 };
 
+const isPublicRestaurantUrl = () => {
+  const hash = window.location.hash || '';
+  const search = new URLSearchParams(window.location.search);
+  return (
+    hash.includes('carta-web') ||
+    hash.startsWith('#/r/') ||
+    search.has('r') ||
+    search.has('establecimiento')
+  );
+};
+
 const AppRoutes: React.FC = () => {
   const { empleado } = useApp();
-  const [modoClientePublico, setModoClientePublico] = useState(() =>
-    window.location.hash.includes('carta-web')
-  );
+  const [modoClientePublico, setModoClientePublico] = useState(isPublicRestaurantUrl);
 
   if (!empleado) {
     if (modoClientePublico) {
@@ -67,6 +76,7 @@ const AppRoutes: React.FC = () => {
           <Route path="cocina" element={<RequirePerm permKey="cocina"><CocinaBarraPage destino="cocina" /></RequirePerm>} />
           <Route path="barra" element={<RequirePerm permKey="barra"><CocinaBarraPage destino="barra" /></RequirePerm>} />
           <Route path="carta-web" element={<RequirePerm permKey="carta-web"><CartaWebPage /></RequirePerm>} />
+          <Route path="r/:slug" element={<CartaWebPage />} />
           <Route path="compras" element={<RequirePerm permKey="compras"><ComprasPage /></RequirePerm>} />
           <Route path="facturacion" element={<RequirePerm permKey="facturacion"><FacturacionPage /></RequirePerm>} />
           <Route path="catalogo" element={<RequirePerm permKey="catalogo"><CatalogoPage /></RequirePerm>} />

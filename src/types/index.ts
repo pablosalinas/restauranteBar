@@ -154,6 +154,7 @@ export interface DatosFiscalesContacto {
 
 export interface Empresa extends DatosFiscalesContacto {
   id: number;
+  slug?: string;
   saas_cliente_id?: number;
   saas_cliente_nombre?: string;
   activo: number;

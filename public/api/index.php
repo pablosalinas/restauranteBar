@@ -80,6 +80,21 @@ function soft_delete(PDO $pdo, string $table, int $id): void {
     json_res(['ok' => true, 'id' => $id]);
 }
 
+function unique_empresa_slug(PDO $pdo, string $raw, ?int $excludeId = null): string {
+    $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $raw);
+    $clean = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/', '-', $ascii !== false ? $ascii : $raw), '-'));
+    if ($clean === '') $clean = 'restaurante';
+    $cand = $clean;
+    $n = 2;
+    while (true) {
+        $sql = "SELECT COUNT(*) FROM empresas WHERE slug = ? AND activo = 1" . ($excludeId ? " AND id != ?" : "");
+        $st = $pdo->prepare($sql);
+        $st->execute($excludeId ? [$cand, $excludeId] : [$cand]);
+        if ((int)$st->fetchColumn() === 0) return $cand;
+        $cand = $clean . '-' . $n++;
+    }
+}
+
 function upsert_entity(PDO $pdo, string $table, array $body, array $extraCols = [], ?int $id = null): int {
     $baseCols = [
         'nombre', 'nombre_fiscal', 'nif', 'direccion', 'codigo_postal',
@@ -167,14 +182,23 @@ try {
     }
 
     if ($path === '/establecimiento-publico' && $method === 'GET') {
-        $estId = max(1, (int)($_GET['id'] ?? $empresaId));
-        $emp = $pdo->query("SELECT id, nombre, nombre_fiscal, direccion, telefono FROM empresas WHERE id = {$estId} AND activo = 1")->fetch();
+        $slugParam = trim((string)($_GET['slug'] ?? $_GET['r'] ?? ''));
+        if ($slugParam !== '') {
+            $stEmp = $pdo->prepare("SELECT id, slug, nombre, nombre_fiscal, direccion, telefono FROM empresas WHERE slug = ? AND activo = 1 LIMIT 1");
+            $stEmp->execute([$slugParam]);
+            $emp = $stEmp->fetch();
+            $estId = $emp ? (int)$emp['id'] : max(1, (int)($_GET['id'] ?? $empresaId));
+        } else {
+            $estId = max(1, (int)($_GET['id'] ?? $empresaId));
+            $emp = $pdo->query("SELECT id, slug, nombre, nombre_fiscal, direccion, telefono FROM empresas WHERE id = {$estId} AND activo = 1")->fetch();
+        }
         $cfgRows = $pdo->query("SELECT clave, valor FROM configuracion_empresa WHERE empresa_id = {$estId}")->fetchAll();
         $cfg = [];
         foreach ($cfgRows as $r) $cfg[$r['clave']] = $r['valor'];
         $mesas = $pdo->query("SELECT id, nombre, zona, tipo FROM elementos_plano WHERE activo = 1 AND empresa_id = {$estId} AND tipo IN ('mesa','barra') ORDER BY id ASC")->fetchAll();
         json_res([
             'id' => $estId,
+            'slug' => $emp['slug'] ?? '',
             'nombre' => $cfg['nombre_local'] ?? ($emp['nombre'] ?? 'Restaurante'),
             'eslogan' => $cfg['eslogan'] ?? '',
             'logo_url' => $cfg['logo_url'] ?? '',
@@ -235,7 +259,8 @@ try {
             json_res($pdo->query($sql)->fetchAll());
         }
         if ($method === 'POST') {
-            $id = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id']);
+            $body['slug'] = unique_empresa_slug($pdo, ($body['slug'] ?? '') !== '' ? $body['slug'] : ($body['nombre'] ?? 'restaurante'));
+            $id = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id', 'slug']);
             init_empresa_defaults($pdo, $id, $body['nombre'], $body['nombre_fiscal'] ?? $body['nombre'], $body['nif'] ?? $body['cif'] ?? '');
             json_res($pdo->query("SELECT * FROM empresas WHERE id = {$id}")->fetch(), 201);
         }
@@ -243,7 +268,8 @@ try {
     if (preg_match('#^/empresas/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
         if ($method === 'PUT') {
-            upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id'], $id);
+            $body['slug'] = unique_empresa_slug($pdo, ($body['slug'] ?? '') !== '' ? $body['slug'] : ($body['nombre'] ?? 'restaurante'), $id);
+            upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id', 'slug'], $id);
             if (isset($body['saas_cliente_id']) && (int)$body['saas_cliente_id'] > 0) {
                 $pdo->prepare("UPDATE saas_suscripciones SET saas_cliente_id = ? WHERE empresa_id = ? AND activo = 1")
                     ->execute([(int)$body['saas_cliente_id'], $id]);
@@ -1061,7 +1087,8 @@ try {
             json_res(['error' => "Límite alcanzado: máximo {$limit} restaurantes permitidos para este cliente SaaS."], 403);
         }
         $body['saas_cliente_id'] = $cliId;
-        $empId = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id']);
+        $body['slug'] = unique_empresa_slug($pdo, ($body['slug'] ?? '') !== '' ? $body['slug'] : ($body['nombre'] ?? 'restaurante'));
+        $empId = upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id', 'slug']);
         init_empresa_defaults($pdo, $empId, $body['nombre'], $body['nombre_fiscal'] ?? $body['nombre'], $body['nif'] ?? $body['cif'] ?? '');
         $dias = (int)($body['dias_prueba'] ?? 15);
         $hoy = date('Y-m-d');

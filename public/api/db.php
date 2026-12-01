@@ -433,7 +433,21 @@ function init_schema(PDO $pdo): void {
     foreach (['empresas', 'clientes', 'proveedores', 'acreedores', 'empleados'] as $tbl) {
         ensure_columns($pdo, $tbl, $fiscalCols);
     }
-    ensure_columns($pdo, 'empresas', ['saas_cliente_id' => 'INTEGER']);
+    ensure_columns($pdo, 'empresas', [
+        'saas_cliente_id' => 'INTEGER',
+        'slug' => "TEXT NOT NULL DEFAULT ''",
+    ]);
+    $sinSlug = $pdo->query("SELECT id, nombre FROM empresas WHERE activo = 1 AND (slug IS NULL OR slug = '')")->fetchAll();
+    foreach ($sinSlug as $empRow) {
+        $base = strtolower(trim((string)preg_replace('/[^a-zA-Z0-9]+/', '-', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', (string)$empRow['nombre']) ?: (string)$empRow['nombre']), '-'));
+        if ($base === '') $base = 'restaurante';
+        $cand = $base;
+        $n = 2;
+        while ((int)$pdo->query("SELECT COUNT(*) FROM empresas WHERE slug = " . $pdo->quote($cand) . " AND id != " . (int)$empRow['id'])->fetchColumn() > 0) {
+            $cand = $base . '-' . $n++;
+        }
+        $pdo->prepare("UPDATE empresas SET slug = ? WHERE id = ?")->execute([$cand, (int)$empRow['id']]);
+    }
     foreach ([
         'elementos_plano', 'familias', 'articulos', 'proveedores', 'acreedores',
         'perfiles', 'series_documentos', 'comandas', 'documentos_venta',

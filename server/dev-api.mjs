@@ -314,11 +314,13 @@ const server = http.createServer(async (req, res) => {
     if (route === '/auth/captcha' && method === 'GET') return send(makeCaptcha());
     if (route === '/saas/estado-empresa' && method === 'GET') return send(getSaasEstado());
     if (route === '/establecimiento-publico' && method === 'GET') {
-      const estId = Number(url.searchParams.get('id') || empresaId);
-      const emp = db.empresas.find((e) => e.id === estId && e.activo === 1);
+      const slugParam = (url.searchParams.get('slug') || url.searchParams.get('r') || '').trim();
+      const empBySlug = slugParam ? db.empresas.find((e) => e.slug === slugParam && e.activo === 1) : null;
+      const estId = empBySlug ? empBySlug.id : Number(url.searchParams.get('id') || empresaId);
+      const emp = empBySlug || db.empresas.find((e) => e.id === estId && e.activo === 1);
       const cfg = { ...db.configuracion, ...(db.configuracion_por_empresa[String(estId)] || {}) };
       const mesas = db.elementos_plano.filter((m) => m.activo === 1 && (!m.empresa_id || m.empresa_id === estId) && ['mesa', 'barra'].includes(m.tipo));
-      return send({ id: estId, nombre: cfg.nombre_local || emp?.nombre || 'Restaurante', eslogan: cfg.eslogan || '', logo_url: cfg.logo_url || '', direccion: cfg.direccion || '', mesas });
+      return send({ id: estId, slug: emp?.slug || '', nombre: cfg.nombre_local || emp?.nombre || 'Restaurante', eslogan: cfg.eslogan || '', logo_url: cfg.logo_url || '', direccion: cfg.direccion || emp?.direccion || '', mesas });
     }
     if (route === '/admin-web/usuarios') {
       if (method === 'GET') {
@@ -349,16 +351,25 @@ const server = http.createServer(async (req, res) => {
       if (getSaasEstado().demo_expirada) return send({ error: 'Periodo de prueba (DEMO) finalizado. Modo SOLO CONSULTA VISUAL.' }, 403);
     }
 
+    const slugify = (raw, excludeId = null) => {
+      const clean = String(raw || 'restaurante').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'restaurante';
+      let cand = clean;
+      let n = 2;
+      while (db.empresas.some((x) => x.activo === 1 && x.slug === cand && x.id !== excludeId)) cand = `${clean}-${n++}`;
+      return cand;
+    };
     if (route === '/empresas') {
       if (method === 'GET') {
         const list = db.empresas.filter((x) => x.activo === 1).map((e) => ({
           ...e,
+          slug: e.slug || slugify(e.nombre, e.id),
           saas_cliente_nombre: db.saas_clientes.find((c) => c.id === e.saas_cliente_id)?.nombre || '',
         }));
         return send(list);
       }
       if (method === 'POST') {
-        const emp = { id: nextId(db.empresas), ...body, activo: 1 };
+        const id = nextId(db.empresas);
+        const emp = { id, ...body, slug: slugify(body.slug || body.nombre, id), activo: 1 };
         db.empresas.push(emp);
         db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, nombre_fiscal: emp.nombre_fiscal || emp.nombre, cif: emp.nif || emp.cif || '', direccion: emp.direccion || '', telefono: emp.telefono || '', email: emp.email || '' };
         saveDB(db);
@@ -371,7 +382,7 @@ const server = http.createServer(async (req, res) => {
       const idx = db.empresas.findIndex((x) => x.id === id);
       if (idx !== -1) {
         if (method === 'PUT') {
-          db.empresas[idx] = { ...db.empresas[idx], ...body, id };
+          db.empresas[idx] = { ...db.empresas[idx], ...body, slug: slugify(body.slug || body.nombre || db.empresas[idx].nombre, id), id };
           if (body.saas_cliente_id) {
             db.saas_suscripciones.forEach((s) => { if (s.empresa_id === id && s.activo === 1) s.saas_cliente_id = Number(body.saas_cliente_id); });
           }
@@ -1010,7 +1021,7 @@ const server = http.createServer(async (req, res) => {
       const actuales = db.saas_suscripciones.filter((s) => s.saas_cliente_id === cliId && s.activo === 1).length;
       if (actuales >= limit && callerRole !== 'superusuario') return send({ error: `Límite alcanzado: máximo ${limit} restaurantes permitidos.` }, 403);
       const empId = nextId(db.empresas);
-      db.empresas.push({ id: empId, ...body, saas_cliente_id: cliId, cif: body.nif || body.cif || '', activo: 1 });
+      db.empresas.push({ id: empId, ...body, slug: slugify(body.slug || body.nombre, empId), saas_cliente_id: cliId, cif: body.nif || body.cif || '', activo: 1 });
       db.configuracion_por_empresa[String(empId)] = { ...db.configuracion, nombre_local: body.nombre, nombre_fiscal: body.nombre_fiscal || body.nombre, cif: body.nif || body.cif || '', direccion: body.direccion || '', telefono: body.telefono || '', email: body.email || '' };
       const dias = Number(body.dias_prueba || 15);
       const hoy = new Date().toISOString().slice(0, 10);

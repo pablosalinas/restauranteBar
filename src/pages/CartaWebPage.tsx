@@ -6,16 +6,20 @@ import { useApp } from '../context/AppContext';
 
 export const CartaWebPage: React.FC = () => {
   const { empresaId, showToast, refreshGlobal } = useApp();
-  const { estIdFromHash, mesaIdFromHash } = (() => {
-    const q = window.location.hash.split('?')[1] || '';
-    const sp = new URLSearchParams(q);
+  const { slugFromUrl, estIdFromHash, mesaIdFromHash } = (() => {
+    const hash = window.location.hash || '';
+    const [hashPath, hashQuery = ''] = hash.split('?');
+    const hashMatch = hashPath.match(/^#?\/r\/([^/]+)/);
+    const spHash = new URLSearchParams(hashQuery);
+    const spSearch = new URLSearchParams(window.location.search);
     return {
-      estIdFromHash: Number(sp.get('establecimiento') || 0),
-      mesaIdFromHash: Number(sp.get('mesa') || 0),
+      slugFromUrl: (hashMatch?.[1] || spHash.get('r') || spSearch.get('r') || '').trim(),
+      estIdFromHash: Number(spHash.get('establecimiento') || spSearch.get('establecimiento') || 0),
+      mesaIdFromHash: Number(spHash.get('mesa') || spSearch.get('mesa') || 0),
     };
   })();
-  const establecimientoId = estIdFromHash || empresaId || 1;
-  const [estInfo, setEstInfo] = useState<{ id: number; nombre: string; eslogan: string; logo_url: string; direccion: string } | null>(null);
+  const [establecimientoId, setEstablecimientoId] = useState<number>(estIdFromHash || empresaId || 1);
+  const [estInfo, setEstInfo] = useState<{ id: number; slug?: string; nombre: string; eslogan: string; logo_url: string; direccion: string } | null>(null);
   const [cliente, setCliente] = useState<Cliente | null>(null);
   const [modoAcceso, setModoAcceso] = useState<'login' | 'registro' | 'temporal'>('login');
   const [loginForm, setLoginForm] = useState({ identificador: '', pin: '' });
@@ -42,15 +46,23 @@ export const CartaWebPage: React.FC = () => {
   const [drawerMobile, setDrawerMobile] = useState(false);
 
   useEffect(() => {
-    localStorage.setItem('rb_empresa_id', String(establecimientoId));
+    let cancelado = false;
     cargarCaptcha();
-    Promise.all([
-      api.get<any>(`/establecimiento-publico?id=${establecimientoId}`),
-      api.get<Familia[]>('/familias'),
-      api.get<Articulo[]>('/articulos'),
-      api.get<ElementoPlano[]>('/plano'),
-    ]).then(([info, f, a, p]) => {
+    const endpoint = slugFromUrl
+      ? `/establecimiento-publico?slug=${encodeURIComponent(slugFromUrl)}`
+      : `/establecimiento-publico?id=${estIdFromHash || empresaId || 1}`;
+    api.get<any>(endpoint).then(async (info) => {
+      if (cancelado) return;
+      const resolvedId = Number(info?.id || estIdFromHash || empresaId || 1);
+      localStorage.setItem('rb_empresa_id', String(resolvedId));
+      setEstablecimientoId(resolvedId);
       setEstInfo(info);
+      const [f, a, p] = await Promise.all([
+        api.get<Familia[]>('/familias'),
+        api.get<Articulo[]>('/articulos'),
+        api.get<ElementoPlano[]>('/plano'),
+      ]);
+      if (cancelado) return;
       setFamilias(f);
       setArticulos(a.filter((x) => x.disponible_web === 1));
       const serv = p.filter((x) => x.tipo === 'mesa' || x.tipo === 'barra');
@@ -63,7 +75,8 @@ export const CartaWebPage: React.FC = () => {
         }
       }
     });
-  }, [establecimientoId]);
+    return () => { cancelado = true; };
+  }, [slugFromUrl, estIdFromHash, empresaId]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

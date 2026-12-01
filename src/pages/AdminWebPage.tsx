@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Edit2, Plus, ShieldAlert, ShieldCheck, Trash2, Users, X } from 'lucide-react';
+import { Building2, Copy, Edit2, ExternalLink, Plus, ShieldAlert, ShieldCheck, Trash2, Users, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Empleado, Empresa, SaasCliente } from '../types';
 import { useApp } from '../context/AppContext';
@@ -8,6 +8,7 @@ import { esAdminWeb } from '../utils/permisos';
 
 const EMPTY_ESTABLECIMIENTO: Partial<Empresa> & { saas_cliente_id: number; dias_prueba: number } = {
   nombre: '',
+  slug: '',
   nombre_fiscal: '',
   nif: '',
   direccion: '',
@@ -54,7 +55,23 @@ export const AdminWebPage: React.FC = () => {
   }, []);
 
   if (!esAdminWeb(empleado)) {
-    return (
+    const getUrlDirecta = (emp: Partial<Empresa>) => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (emp.slug) return `${base}#/r/${emp.slug}`;
+    return `${base}#/carta-web?establecimiento=${emp.id || 1}`;
+  };
+
+  const copiarUrlDirecta = async (emp: Empresa) => {
+    const url = getUrlDirecta(emp);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('URL del restaurante copiada al portapapeles');
+    } catch {
+      showToast(url);
+    }
+  };
+
+  return (
       <div className="p-8 max-w-lg mx-auto mt-12 bg-slate-900 border border-red-500/40 rounded-2xl text-center">
         <ShieldAlert className="w-10 h-10 text-red-400 mx-auto mb-2" />
         <h2 className="font-bold text-white">Acceso Restringido a Administración Principal de la Web</h2>
@@ -122,6 +139,22 @@ export const AdminWebPage: React.FC = () => {
     await refreshGlobal();
     showToast(`Gestionando establecimiento: ${emp.nombre}`);
     navigate('/');
+  };
+
+  const getUrlDirecta = (emp: Partial<Empresa>) => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (emp.slug) return `${base}#/r/${emp.slug}`;
+    return `${base}#/carta-web?establecimiento=${emp.id || 1}`;
+  };
+
+  const copiarUrlDirecta = async (emp: Empresa) => {
+    const url = getUrlDirecta(emp);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('URL del restaurante copiada al portapapeles');
+    } catch {
+      showToast(url);
+    }
   };
 
   return (
@@ -209,7 +242,23 @@ export const AdminWebPage: React.FC = () => {
           {empresas.map((emp) => {
             const ubicacion = [emp.direccion, emp.codigo_postal, emp.poblacion, emp.provincia, emp.pais && emp.pais !== 'España' ? emp.pais : ''].filter(Boolean).join(', ');
             const contacto = [emp.telefono || emp.movil, emp.email, emp.web].filter(Boolean).join(' · ');
-            return (
+            const getUrlDirecta = (emp: Partial<Empresa>) => {
+    const base = `${window.location.origin}${window.location.pathname}`;
+    if (emp.slug) return `${base}#/r/${emp.slug}`;
+    return `${base}#/carta-web?establecimiento=${emp.id || 1}`;
+  };
+
+  const copiarUrlDirecta = async (emp: Empresa) => {
+    const url = getUrlDirecta(emp);
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast('URL del restaurante copiada al portapapeles');
+    } catch {
+      showToast(url);
+    }
+  };
+
+  return (
               <div
                 key={emp.id}
                 className={`bg-slate-950 border rounded-xl p-4 flex flex-col justify-between gap-3 text-xs ${
@@ -245,6 +294,28 @@ export const AdminWebPage: React.FC = () => {
                   {contacto && <div className="text-slate-500 text-[11px] truncate">{contacto}</div>}
                   <div className="text-orange-400 text-[11px] pt-1">
                     SaaS Pagador: <b>{emp.saas_cliente_nombre || 'Sin vincular (Base)'}</b>
+                  </div>
+                  <div className="mt-2 p-2 rounded-lg bg-slate-900 border border-slate-800 space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wide text-slate-400 font-bold">URL Directa (Carta y Comandas)</div>
+                    <div className="text-[11px] text-emerald-300 font-mono truncate" title={getUrlDirecta(emp)}>
+                      {getUrlDirecta(emp)}
+                    </div>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => copiarUrlDirecta(emp)}
+                        className="flex-1 py-1 px-2 rounded bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                      >
+                        <Copy className="w-3 h-3" /> Copiar URL
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => window.open(getUrlDirecta(emp), '_blank')}
+                        className="flex-1 py-1 px-2 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold flex items-center justify-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Abrir Carta
+                      </button>
+                    </div>
                   </div>
                 </div>
                 <button
@@ -309,6 +380,14 @@ export const AdminWebPage: React.FC = () => {
               <div>
                 <label className="text-slate-400">Nombre Comercial del Restaurante / Bar *</label>
                 <input required placeholder="Ej. Restaurante La Plaza" value={estModal.nombre || ''} onChange={(e) => setEstModal({ ...estModal, nombre: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+
+              <div>
+                <label className="text-slate-400">Slug / URL Propia (auto si se deja vacío)</label>
+                <input placeholder="ej. restaurante-la-plaza" value={estModal.slug || ''} onChange={(e) => setEstModal({ ...estModal, slug: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-300 font-mono" />
+                <div className="text-[10px] text-slate-500 mt-0.5 truncate">
+                  {`${window.location.origin}${window.location.pathname}#/r/${(estModal.slug || estModal.nombre || 'restaurante').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'restaurante'}`}
+                </div>
               </div>
 
               <div>
