@@ -244,6 +244,24 @@ try {
         $id = (int)$m[1];
         if ($method === 'PUT') {
             upsert_entity($pdo, 'empresas', $body, ['cif', 'saas_cliente_id'], $id);
+            if (isset($body['saas_cliente_id']) && (int)$body['saas_cliente_id'] > 0) {
+                $pdo->prepare("UPDATE saas_suscripciones SET saas_cliente_id = ? WHERE empresa_id = ? AND activo = 1")
+                    ->execute([(int)$body['saas_cliente_id'], $id]);
+            }
+            $cfgSync = [
+                'nombre_local' => $body['nombre'] ?? null,
+                'nombre_fiscal' => $body['nombre_fiscal'] ?? null,
+                'cif' => $body['nif'] ?? ($body['cif'] ?? null),
+                'direccion' => $body['direccion'] ?? null,
+                'telefono' => $body['telefono'] ?? null,
+                'email' => $body['email'] ?? null,
+            ];
+            foreach ($cfgSync as $ck => $cv) {
+                if ($cv !== null && $cv !== '') {
+                    $pdo->prepare("INSERT OR REPLACE INTO configuracion_empresa (empresa_id, clave, valor) VALUES (?, ?, ?)")
+                        ->execute([$id, $ck, $cv]);
+                }
+            }
             json_res(['ok' => true]);
         }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'empresas', $id);

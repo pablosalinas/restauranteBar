@@ -350,11 +350,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (route === '/empresas') {
-      if (method === 'GET') return send(db.empresas.filter((x) => x.activo === 1));
+      if (method === 'GET') {
+        const list = db.empresas.filter((x) => x.activo === 1).map((e) => ({
+          ...e,
+          saas_cliente_nombre: db.saas_clientes.find((c) => c.id === e.saas_cliente_id)?.nombre || '',
+        }));
+        return send(list);
+      }
       if (method === 'POST') {
         const emp = { id: nextId(db.empresas), ...body, activo: 1 };
         db.empresas.push(emp);
-        db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, nombre_fiscal: emp.nombre_fiscal || emp.nombre, cif: emp.nif || emp.cif || '' };
+        db.configuracion_por_empresa[String(emp.id)] = { ...db.configuracion, nombre_local: emp.nombre, nombre_fiscal: emp.nombre_fiscal || emp.nombre, cif: emp.nif || emp.cif || '', direccion: emp.direccion || '', telefono: emp.telefono || '', email: emp.email || '' };
         saveDB(db);
         return send(emp, 201);
       }
@@ -364,7 +370,22 @@ const server = http.createServer(async (req, res) => {
       const id = Number(mEmp[1]);
       const idx = db.empresas.findIndex((x) => x.id === id);
       if (idx !== -1) {
-        if (method === 'PUT') { db.empresas[idx] = { ...db.empresas[idx], ...body, id }; saveDB(db); return send({ ok: true }); }
+        if (method === 'PUT') {
+          db.empresas[idx] = { ...db.empresas[idx], ...body, id };
+          if (body.saas_cliente_id) {
+            db.saas_suscripciones.forEach((s) => { if (s.empresa_id === id && s.activo === 1) s.saas_cliente_id = Number(body.saas_cliente_id); });
+          }
+          const cfg = db.configuracion_por_empresa[String(id)] || { ...db.configuracion };
+          if (body.nombre) cfg.nombre_local = body.nombre;
+          if (body.nombre_fiscal) cfg.nombre_fiscal = body.nombre_fiscal;
+          if (body.nif || body.cif) cfg.cif = body.nif || body.cif;
+          if (body.direccion) cfg.direccion = body.direccion;
+          if (body.telefono) cfg.telefono = body.telefono;
+          if (body.email) cfg.email = body.email;
+          db.configuracion_por_empresa[String(id)] = cfg;
+          saveDB(db);
+          return send({ ok: true });
+        }
         if (method === 'POST' && body._action === 'delete') { db.empresas[idx].activo = 0; saveDB(db); return send({ ok: true }); }
       }
     }
@@ -989,7 +1010,8 @@ const server = http.createServer(async (req, res) => {
       const actuales = db.saas_suscripciones.filter((s) => s.saas_cliente_id === cliId && s.activo === 1).length;
       if (actuales >= limit && callerRole !== 'superusuario') return send({ error: `Límite alcanzado: máximo ${limit} restaurantes permitidos.` }, 403);
       const empId = nextId(db.empresas);
-      db.empresas.push({ id: empId, nombre: body.nombre, cif: body.nif || body.cif || '', activo: 1 });
+      db.empresas.push({ id: empId, ...body, saas_cliente_id: cliId, cif: body.nif || body.cif || '', activo: 1 });
+      db.configuracion_por_empresa[String(empId)] = { ...db.configuracion, nombre_local: body.nombre, nombre_fiscal: body.nombre_fiscal || body.nombre, cif: body.nif || body.cif || '', direccion: body.direccion || '', telefono: body.telefono || '', email: body.email || '' };
       const dias = Number(body.dias_prueba || 15);
       const hoy = new Date().toISOString().slice(0, 10);
       const fin = new Date(Date.now() + dias * 86400000).toISOString().slice(0, 10);
