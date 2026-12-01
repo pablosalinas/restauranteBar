@@ -240,7 +240,7 @@ export const ComandasPage: React.FC = () => {
 
       <div className="grid lg:grid-cols-12 gap-5">
         {/* Izquierda: Selección Mesa + Buscador + Carta Táctil */}
-        <div className="lg:col-span-7 space-y-3">
+        <div className="lg:col-span-7 min-w-0 w-full space-y-3">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-wrap items-center gap-3">
             <div className="flex-1 min-w-[170px]">
               <label className="text-[11px] text-slate-400 block">Mesa o Barra</label>
@@ -290,10 +290,10 @@ export const ComandasPage: React.FC = () => {
           </div>
 
           {/* Familias */}
-          <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+          <div className="flex flex-wrap gap-2 pb-1">
             <button
               onClick={() => setFamActiva(0)}
-              className={`px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 border ${
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
                 famActiva === 0 ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'
               }`}
             >
@@ -303,7 +303,7 @@ export const ComandasPage: React.FC = () => {
               <button
                 key={f.id}
                 onClick={() => setFamActiva(f.id)}
-                className={`px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 border ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
                   famActiva === f.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'
                 }`}
               >
@@ -313,14 +313,14 @@ export const ComandasPage: React.FC = () => {
           </div>
 
           {/* Productos táctiles */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 gap-2.5">
             {filtrados.map((art) => {
               const cant = cantidadEnBorrador(art.id);
               return (
                 <button
                   key={art.id}
                   onClick={() => addLinea(art)}
-                  className={`relative bg-slate-900 active:scale-[0.98] border rounded-2xl p-3.5 text-left transition flex flex-col justify-between min-h-[108px] ${
+                  className={`min-w-0 w-full relative bg-slate-900 active:scale-[0.98] border rounded-2xl p-3 text-left transition flex flex-col justify-between min-h-[104px] ${
                     cant > 0 ? 'border-orange-500 ring-1 ring-orange-500/40' : 'border-slate-800 hover:border-orange-500/50'
                   }`}
                 >

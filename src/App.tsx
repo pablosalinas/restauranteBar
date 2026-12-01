@@ -48,7 +48,7 @@ const AppRoutes: React.FC = () => {
   if (!empleado) {
     if (modoClientePublico) {
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100">
+        <div className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100">
           <div className="p-3 bg-slate-900 border-b border-slate-800 flex justify-between items-center">
             <span className="font-bold text-sm text-orange-400">Carta Digital para Clientes</span>
             <button

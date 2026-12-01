@@ -326,14 +326,14 @@ export const CartaWebPage: React.FC = () => {
   );
 
   return (
-    <div className="p-3 md:p-6 max-w-6xl mx-auto space-y-4 pb-28 lg:pb-6">
+    <div className="w-full max-w-6xl mx-auto p-3 md:p-6 space-y-4 pb-28 lg:pb-6 overflow-x-hidden">
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="font-bold text-white text-base sm:text-lg">{estInfo?.nombre || 'Carta Digital'} — Hola, {cliente.nombre}</h2>
+        <div className="min-w-0">
+          <h2 className="font-bold text-white text-base sm:text-lg break-words">{estInfo?.nombre || 'Carta Digital'} — Hola, {cliente.nombre}</h2>
           <p className="text-xs text-slate-400">Puntos acumulados: <b className="text-orange-400">{cliente.puntos}</b></p>
         </div>
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <select value={mesaId} onChange={(e) => setMesaId(Number(e.target.value))} className="flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-white">
+        <div className="flex items-center gap-2 w-full sm:w-auto min-w-0">
+          <select value={mesaId} onChange={(e) => setMesaId(Number(e.target.value))} className="min-w-0 flex-1 sm:flex-initial px-3 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-xs font-semibold text-white truncate">
             <option value={0}>Para recoger en Barra</option>
             {mesas.map((m) => (
               <option key={m.id} value={m.id}>Estoy en {m.nombre} ({m.zona})</option>
@@ -358,7 +358,7 @@ export const CartaWebPage: React.FC = () => {
       </div>
 
       <div className="grid lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-3">
+        <div className="lg:col-span-8 min-w-0 w-full space-y-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-3.5" />
             <input
@@ -369,23 +369,23 @@ export const CartaWebPage: React.FC = () => {
             />
           </div>
 
-          <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-            <button onClick={() => setFamActiva(0)} className={`px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 border ${famActiva === 0 ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>Toda la Carta</button>
+          <div className="flex flex-wrap gap-2 pb-1">
+            <button onClick={() => setFamActiva(0)} className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${famActiva === 0 ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>Toda la Carta</button>
             {familias.map((f) => (
-              <button key={f.id} onClick={() => setFamActiva(f.id)} className={`px-4 py-2.5 rounded-xl text-xs font-bold shrink-0 border ${famActiva === f.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>{f.nombre}</button>
+              <button key={f.id} onClick={() => setFamActiva(f.id)} className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${famActiva === f.id ? 'bg-orange-600 border-orange-500 text-white' : 'bg-slate-900 border-slate-800 text-slate-300'}`}>{f.nombre}</button>
             ))}
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {visibles.map((art) => {
               const enCarrito = carrito.find((c) => c.art.id === art.id)?.cant || 0;
               return (
-                <div key={art.id} className={`bg-slate-900 border rounded-2xl p-4 flex justify-between gap-3 ${enCarrito > 0 ? 'border-orange-500/70' : 'border-slate-800'}`}>
-                  <div className="space-y-1">
-                    <div className="font-bold text-white text-sm">{art.nombre}</div>
-                    {art.descripcion && <p className="text-xs text-slate-400">{art.descripcion}</p>}
-                    {art.alergenos && <span className="inline-block text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">Alérgenos: {art.alergenos}</span>}
-                    <div className="font-black text-orange-400 text-base pt-1">{art.precio_venta.toFixed(2)} €</div>
+                <div key={art.id} className={`min-w-0 w-full bg-slate-900 border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 ${enCarrito > 0 ? 'border-orange-500/70' : 'border-slate-800'}`}>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="font-bold text-white text-sm break-words">{art.nombre}</div>
+                    {art.descripcion && <p className="text-xs text-slate-400 break-words">{art.descripcion}</p>}
+                    {art.alergenos && <span className="inline-block max-w-full break-words text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-300">Alérgenos: {art.alergenos}</span>}
+                    <div className="font-black text-orange-400 text-base pt-1">{Number(art.precio_venta).toFixed(2)} €</div>
                   </div>
                   <div className="self-end shrink-0">
                     {enCarrito > 0 ? (
