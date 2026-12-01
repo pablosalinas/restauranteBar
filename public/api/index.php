@@ -87,11 +87,13 @@ function upsert_entity(PDO $pdo, string $table, array $body, array $extraCols = 
         'email', 'web', 'apartado_correos', 'iban', 'notas',
     ];
     $cols = array_values(array_unique(array_merge($baseCols, $extraCols)));
+    $nullableInts = ['perfil_id', 'saas_cliente_id', 'empresa_id'];
     $vals = [];
     foreach ($cols as $c) {
-        if ($c === 'pais') $vals[] = $body[$c] ?? 'España';
+        if ($c === 'pais') $vals[] = ($body[$c] ?? '') !== '' ? $body[$c] : 'España';
         elseif ($c === 'cif') $vals[] = $body['cif'] ?? $body['nif'] ?? '';
-        else $vals[] = $body[$c] ?? null;
+        elseif (in_array($c, $nullableInts, true)) $vals[] = isset($body[$c]) && $body[$c] !== '' ? (int)$body[$c] : null;
+        else $vals[] = $body[$c] ?? '';
     }
     if ($id === null) {
         $placeholders = implode(', ', array_fill(0, count($cols), '?'));
@@ -1003,11 +1005,19 @@ try {
 
     if ($path === '/saas/clientes') {
         if ($method === 'GET') json_res(crud_list($pdo, 'saas_clientes', 'nombre ASC'));
-        if ($method === 'POST') { $id = upsert_entity($pdo, 'saas_clientes', $body); json_res(['id' => $id], 201); }
+        if ($method === 'POST') {
+            $extra = isset($body['limite_empresas']) ? ['limite_empresas'] : [];
+            $id = upsert_entity($pdo, 'saas_clientes', $body, $extra);
+            json_res(['id' => $id], 201);
+        }
     }
     if (preg_match('#^/saas/clientes/(\d+)$#', $path, $m)) {
         $id = (int)$m[1];
-        if ($method === 'PUT') { upsert_entity($pdo, 'saas_clientes', $body, [], $id); json_res(['ok' => true]); }
+        if ($method === 'PUT') {
+            $extra = isset($body['limite_empresas']) ? ['limite_empresas'] : [];
+            upsert_entity($pdo, 'saas_clientes', $body, $extra, $id);
+            json_res(['ok' => true]);
+        }
         if ($method === 'POST' && ($body['_action'] ?? '') === 'delete') soft_delete($pdo, 'saas_clientes', $id);
     }
 

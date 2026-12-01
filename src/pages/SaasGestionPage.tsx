@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, CheckCircle2, CreditCard, Plus, Receipt, RefreshCw, ShieldAlert, Trash2, Users } from 'lucide-react';
+import { Building2, CheckCircle2, CreditCard, Edit2, Plus, Receipt, RefreshCw, ShieldAlert, Trash2, Users, X } from 'lucide-react';
 import { api } from '../services/api';
 import { Configuracion, Empresa, PerfilUsuario, SaasCliente, SaasLogFacturacion, SaasSuscripcion, SaasTarifa } from '../types';
 import { useApp } from '../context/AppContext';
@@ -21,7 +21,12 @@ export const SaasGestionPage: React.FC = () => {
   const [logs, setLogs] = useState<SaasLogFacturacion[]>([]);
 
   // Forms
-  const [cliForm, setCliForm] = useState({ nombre: '', nombre_fiscal: '', nif: '', telefono: '', email: '', direccion: '', codigo_postal: '', poblacion: '' });
+  const EMPTY_CLI = {
+    nombre: '', nombre_fiscal: '', nif: '', iban: '', direccion: '', codigo_postal: '',
+    poblacion: '', provincia: '', pais: 'España', telefono: '', movil: '', email: '',
+    web: '', apartado_correos: '', limite_empresas: 3, notas: '',
+  };
+  const [cliModal, setCliModal] = useState<any>(null);
   const [tarForm, setTarForm] = useState({ nombre: '', descripcion: '', precio_mensual: 49, dias_demo_defecto: 15, perfil_id: 1 });
   const [subForm, setSubForm] = useState({ saas_cliente_id: 0, empresa_id: 0, tarifa_id: 0, modo: 'demo', precio_mensual: 0, periodicidad: 'mensual', dias_prueba: 15 });
   const [nuevoConcepto, setNuevoConcepto] = useState<Record<number, { concepto: string; cantidad: number; precio_unitario: number }>>({});
@@ -273,49 +278,161 @@ export const SaasGestionPage: React.FC = () => {
         </div>
       )}
 
-      {/* 2. CLIENTES SAAS */}
+      {/* 2. CLIENTES SAAS (CRUD COMPLETO CON TODOS LOS DATOS FISCALES POR SEPARADO) */}
       {tab === 'clientes' && (
-        <div className="grid lg:grid-cols-12 gap-5">
+        <div className="space-y-4">
+          <div className="flex justify-between items-center">
+            <p className="text-xs text-slate-400">Gestión CRUD completa de clientes pagadores SaaS con todos sus datos fiscales y de contacto por separado</p>
+            <button
+              onClick={() => setCliModal({ ...EMPTY_CLI, limite_empresas: maxGlobal })}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white text-xs font-bold"
+            >
+              <Plus className="w-4 h-4" /> Nuevo Cliente SaaS
+            </button>
+          </div>
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                <tr>
+                  <th className="p-3">Nombre / Razón Social</th>
+                  <th className="p-3">NIF / CIF</th>
+                  <th className="p-3">Domicilio / CP / Población</th>
+                  <th className="p-3">Teléfonos / Email / Web</th>
+                  <th className="p-3">Límite</th>
+                  <th className="p-3 text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800">
+                {clientes.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-800/40">
+                    <td className="p-3">
+                      <div className="font-bold text-white">{c.nombre}</div>
+                      {c.nombre_fiscal && <div className="text-[11px] text-slate-400">Fiscal: {c.nombre_fiscal}</div>}
+                    </td>
+                    <td className="p-3 font-mono text-slate-300">{c.nif || '-'}</td>
+                    <td className="p-3 text-slate-300">
+                      <div>{c.direccion || '-'}</div>
+                      <div className="text-[11px] text-slate-400">{[c.codigo_postal, c.poblacion, c.provincia, c.pais].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td className="p-3 text-slate-300">
+                      <div>{[c.telefono, c.movil].filter(Boolean).join(' / ') || '-'}</div>
+                      <div className="text-[11px] text-slate-400">{[c.email, c.web].filter(Boolean).join(' · ')}</div>
+                    </td>
+                    <td className="p-3 font-bold text-orange-400">{c.limite_empresas || maxGlobal}</td>
+                    <td className="p-3 text-right space-x-1.5 whitespace-nowrap">
+                      <button
+                        onClick={async () => { await api.post(`/saas/clientes/${c.id}/toggle`, {}); cargar(); showToast('Estado cliente SaaS actualizado'); }}
+                        className={`px-2 py-1.5 rounded-lg font-bold ${c.habilitado === 0 ? 'bg-red-900/70 text-red-200' : 'bg-slate-800 text-emerald-300'}`}
+                      >
+                        {c.habilitado === 0 ? 'Deshabilitado' : 'Habilitado'}
+                      </button>
+                      <button onClick={() => setCliModal({ ...EMPTY_CLI, ...c })} className="p-2 rounded-lg bg-slate-800 text-white" title="Editar">
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                      <button onClick={async () => { await api.softDelete(`/saas/clientes/${c.id}`); cargar(); showToast('Cliente desactivado'); }} className="p-2 rounded-lg bg-red-950 text-red-400" title="Desactivar">
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {cliModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await api.post('/saas/clientes', cliForm);
-              setCliForm({ nombre: '', nombre_fiscal: '', nif: '', telefono: '', email: '', direccion: '', codigo_postal: '', poblacion: '' });
-              await cargar();
-              showToast('Cliente SaaS creado');
+              try {
+                if (cliModal.id) await api.put(`/saas/clientes/${cliModal.id}`, cliModal);
+                else await api.post('/saas/clientes', cliModal);
+                setCliModal(null);
+                await cargar();
+                showToast('Cliente SaaS guardado correctamente');
+              } catch (err: any) {
+                showToast(err.message || 'Error al guardar cliente SaaS', 'err');
+              }
             }}
-            className="lg:col-span-4 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5 h-fit text-xs"
+            className="bg-slate-900 border border-slate-700 rounded-2xl p-5 w-full max-w-2xl space-y-4 text-xs my-auto"
           >
-            <h3 className="font-bold text-white text-sm">Nuevo Cliente Pagador</h3>
-            <input required placeholder="Nombre Comercial / Contacto *" value={cliForm.nombre} onChange={(e) => setCliForm({ ...cliForm, nombre: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Razón Social / Nombre Fiscal" value={cliForm.nombre_fiscal} onChange={(e) => setCliForm({ ...cliForm, nombre_fiscal: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input required placeholder="NIF / CIF *" value={cliForm.nif} onChange={(e) => setCliForm({ ...cliForm, nif: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Teléfono / Móvil" value={cliForm.telefono} onChange={(e) => setCliForm({ ...cliForm, telefono: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Email" value={cliForm.email} onChange={(e) => setCliForm({ ...cliForm, email: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <input placeholder="Dirección, CP y Población" value={cliForm.direccion} onChange={(e) => setCliForm({ ...cliForm, direccion: e.target.value })} className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
-            <button type="submit" className="w-full py-2.5 rounded-xl bg-orange-600 text-white font-bold">Guardar Cliente SaaS</button>
-          </form>
-          <div className="lg:col-span-8 bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2">
-            {clientes.map((c) => (
-              <div key={c.id} className="bg-slate-950 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs gap-2">
-                <div>
-                  <div className="font-bold text-white">{c.nombre} {c.nombre_fiscal ? `(${c.nombre_fiscal})` : ''}</div>
-                  <div className="text-slate-400">NIF: {c.nif} · Tel: {c.telefono} · Límite restaurantes: <b>{c.limite_empresas || maxGlobal}</b></div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={async () => { await api.post(`/saas/clientes/${c.id}/toggle`, {}); cargar(); showToast('Estado cliente SaaS actualizado'); }}
-                    className={`px-2.5 py-1.5 rounded-lg font-bold ${c.habilitado === 0 ? 'bg-red-900/70 text-red-200' : 'bg-slate-800 text-emerald-300'}`}
-                  >
-                    {c.habilitado === 0 ? 'Deshabilitado' : 'Habilitado'}
-                  </button>
-                  <button onClick={async () => { await api.softDelete(`/saas/clientes/${c.id}`); cargar(); showToast('Cliente desactivado'); }} className="p-2 rounded-lg bg-red-950 text-red-400">
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
+            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+              <h3 className="font-bold text-white text-base">{cliModal.id ? 'Editar Cliente SaaS' : 'Nuevo Cliente SaaS'} — Datos Fiscales y Contacto</h3>
+              <button type="button" onClick={() => setCliModal(null)} className="text-slate-400 hover:text-white"><X className="w-5 h-5" /></button>
+            </div>
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="text-slate-400">Nombre Comercial / Personal *</label>
+                <input required value={cliModal.nombre || ''} onChange={(e) => setCliModal({ ...cliModal, nombre: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
               </div>
-            ))}
-          </div>
+              <div>
+                <label className="text-slate-400">Razón Social / Nombre Jurídico *</label>
+                <input required value={cliModal.nombre_fiscal || ''} onChange={(e) => setCliModal({ ...cliModal, nombre_fiscal: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">NIF / CIF / NIE *</label>
+                <input required value={cliModal.nif || ''} onChange={(e) => setCliModal({ ...cliModal, nif: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">IBAN / Cuenta Bancaria</label>
+                <input value={cliModal.iban || ''} onChange={(e) => setCliModal({ ...cliModal, iban: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-slate-400">Domicilio / Dirección Completa</label>
+                <input value={cliModal.direccion || ''} onChange={(e) => setCliModal({ ...cliModal, direccion: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Código Postal</label>
+                <input value={cliModal.codigo_postal || ''} onChange={(e) => setCliModal({ ...cliModal, codigo_postal: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Población / Localidad</label>
+                <input value={cliModal.poblacion || ''} onChange={(e) => setCliModal({ ...cliModal, poblacion: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Provincia</label>
+                <input value={cliModal.provincia || ''} onChange={(e) => setCliModal({ ...cliModal, provincia: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">País</label>
+                <input value={cliModal.pais || 'España'} onChange={(e) => setCliModal({ ...cliModal, pais: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Teléfono Fijo</label>
+                <input value={cliModal.telefono || ''} onChange={(e) => setCliModal({ ...cliModal, telefono: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Móvil</label>
+                <input value={cliModal.movil || ''} onChange={(e) => setCliModal({ ...cliModal, movil: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Email</label>
+                <input type="email" value={cliModal.email || ''} onChange={(e) => setCliModal({ ...cliModal, email: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Web</label>
+                <input value={cliModal.web || ''} onChange={(e) => setCliModal({ ...cliModal, web: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Apartado de Correos</label>
+                <input value={cliModal.apartado_correos || ''} onChange={(e) => setCliModal({ ...cliModal, apartado_correos: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+              <div>
+                <label className="text-slate-400">Límite Establecimientos {esSuper ? '' : '(Solo lectura)'}</label>
+                <input type="number" min={1} disabled={!esSuper} value={cliModal.limite_empresas ?? maxGlobal} onChange={(e) => setCliModal({ ...cliModal, limite_empresas: Number(e.target.value) })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white disabled:opacity-50" />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="text-slate-400">Notas / Observaciones</label>
+                <textarea rows={2} value={cliModal.notas || ''} onChange={(e) => setCliModal({ ...cliModal, notas: e.target.value })} className="w-full mt-1 px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-white" />
+              </div>
+            </div>
+            <div className="flex gap-2 pt-2">
+              <button type="button" onClick={() => setCliModal(null)} className="flex-1 py-2.5 rounded-xl bg-slate-800 text-slate-300 font-bold">Cancelar</button>
+              <button type="submit" className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold">Guardar Cliente SaaS</button>
+            </div>
+          </form>
         </div>
       )}
 
